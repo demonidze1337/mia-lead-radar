@@ -1,20 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bell, Bot, BrainCircuit, KeyRound, Save, Shield, SlidersHorizontal } from 'lucide-react';
 import { api, type LLMConfig, type RuntimeSettings } from '../api/client';
-import { Badge, Panel, SectionTitle, SpinnerButton, Toggle } from '../components/ui';
+import {
+  Badge, CardHeader, FieldLabel, Panel, SectionTitle, Select, SpinnerButton, ToggleRow,
+} from '../components/ui';
 import { useI18n, LANGUAGES, type Language } from '../i18n';
+import { getUICopy } from '../i18n/copy';
 import { useApp } from '../appContext';
 
 export default function SettingsView() {
   const { t, language, setLanguage } = useI18n();
+  const copy = useMemo(() => getUICopy(language), [language]);
   const { settings, refreshSettings, openSetup } = useApp();
-  const [draft, setDraft] = useState<RuntimeSettings>(settings);
+  const [draft, setDraft] = useState<RuntimeSettings>({ ...settings, ui_language: language });
+  useEffect(() => {
+    setDraft((current) => (current.ui_language === language ? current : { ...current, ui_language: language }));
+  }, [language]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [models, setModels] = useState<string[]>([]);
 
-  const updateLLM = (patch: Partial<LLMConfig>) => setDraft({ ...draft, llm: { ...draft.llm, ...patch } });
+  const updateLLM = (patch: Partial<LLMConfig>) =>
+    setDraft({ ...draft, llm: { ...draft.llm, ...patch } });
 
   const save = async () => {
     setBusy(true);
@@ -40,7 +48,11 @@ export default function SettingsView() {
     try {
       const result = await api.testLLM(draft.llm);
       setModels(result.models ?? []);
-      setMessage(result.ok ? `Connected · ${(result.models ?? []).length} models` : result.error ?? 'Connection failed');
+      setMessage(
+        result.ok
+          ? `${copy.connectedOK} · ${copy.modelsFound((result.models ?? []).length)}`
+          : result.error ?? copy.connectionFailed,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -64,89 +76,284 @@ export default function SettingsView() {
   return (
     <div>
       <SectionTitle
-        eyebrow="Runtime"
+        eyebrow={copy.eyebrowSettings}
         title={t('settings')}
         subtitle={t('settingsSubtitle')}
-        actions={(
+        actions={
           <>
-            <button className="btn" onClick={openSetup}>{t('openSetup')}</button>
-            <SpinnerButton loading={busy} onClick={() => void save()}><Save className="h-4 w-4" /> {t('save')}</SpinnerButton>
+            <button type="button" className="btn" onClick={openSetup}>
+              {t('openSetup')}
+            </button>
+            <SpinnerButton loading={busy} onClick={() => void save()}>
+              <Save className="h-4 w-4" /> {t('save')}
+            </SpinnerButton>
           </>
-        )}
+        }
       />
-      {(message || error) && <p className={`mb-3 rounded-xl border p-3 text-sm ${error ? 'border-rose-400/20 bg-rose-400/10 text-rose-200' : 'border-mint/20 bg-mint/[0.06] text-mint'}`}>{error || message}</p>}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Panel className="p-5">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><SlidersHorizontal className="h-4 w-4 text-cyan" /> General</h3>
-          <label><span className="label">{t('uiLanguage')}</span>
-            <select className="field" value={draft.ui_language} onChange={(event) => { setDraft({ ...draft, ui_language: event.target.value }); setLanguage(event.target.value as Language); }}>
-              {LANGUAGES.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
-            </select>
-          </label>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <NumberField label={t('score') + ' min'} value={draft.min_lead_score} onChange={(value) => setDraft({ ...draft, min_lead_score: value })} />
-            <NumberField label={t('noiseThreshold')} value={draft.noise_trash_threshold_pct} step={1} onChange={(value) => setDraft({ ...draft, noise_trash_threshold_pct: value })} />
-          </div>
-          <div className="mt-4 space-y-3">
-            <ToggleRow label={t('sound')} checked={draft.sound_enabled} onChange={(value) => setDraft({ ...draft, sound_enabled: value })} />
-            <ToggleRow label={t('haptics')} checked={draft.haptic_enabled} onChange={(value) => setDraft({ ...draft, haptic_enabled: value })} />
-            <ToggleRow label={t('noiseGuard')} checked={draft.noise_guard_enabled} onChange={(value) => setDraft({ ...draft, noise_guard_enabled: value })} />
-            <ToggleRow label="Auto read history" checked={draft.auto_read_enabled} onChange={(value) => setDraft({ ...draft, auto_read_enabled: value })} />
-            <ToggleRow label="Auto join" checked={draft.auto_join_enabled} onChange={(value) => setDraft({ ...draft, auto_join_enabled: value })} />
-          </div>
-          <label className="mt-4 block"><span className="label">{t('webhookUrl')}</span><input className="field" value={draft.webhook_url ?? ''} onChange={(event) => setDraft({ ...draft, webhook_url: event.target.value })} placeholder="https://example.com/webhook" /></label>
-        </Panel>
+      {(message || error) && (
+        <p
+          className={`mb-4 rounded-xl border p-3 text-sm ${
+            error
+              ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+              : 'border-accent/35 bg-accent/10 text-accent'
+          }`}
+        >
+          {error || message}
+        </p>
+      )}
 
-        <Panel className="p-5">
-          <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold"><BrainCircuit className="h-4 w-4 text-mint" /> LLM</h3>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <Panel className="space-y-4 p-5">
+          <CardHeader icon={<SlidersHorizontal className="h-4 w-4 text-sky" />} title={copy.secGeneral} />
+          <div>
+            <FieldLabel label={t('uiLanguage')} />
+            <Select
+              className="w-full"
+              value={draft.ui_language}
+              onChange={(event) => {
+                setDraft({ ...draft, ui_language: event.target.value });
+                setLanguage(event.target.value as Language);
+              }}
+            >
+              {LANGUAGES.map((item) => (
+                <option key={item.code} value={item.code}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+
           <div className="grid gap-3 sm:grid-cols-2">
-            <label><span className="label">Provider</span>
-              <select className="field" value={draft.llm.provider} onChange={(event) => updateLLM({ provider: event.target.value })}>
-                {['ollama', 'openrouter', 'openai', 'gemini', 'custom'].map((provider) => <option key={provider} value={provider}>{provider}</option>)}
-              </select>
-            </label>
-            <label><span className="label">Preset ID</span><input className="field" value={draft.llm.preset_id} onChange={(event) => updateLLM({ preset_id: event.target.value })} /></label>
+            <NumberField
+              label={copy.minLeadScore}
+              help={copy.help.minScore}
+              value={draft.min_lead_score}
+              onChange={(value) => setDraft({ ...draft, min_lead_score: value })}
+            />
+            <NumberField
+              label={t('noiseThreshold')}
+              help={copy.help.noiseThreshold}
+              value={draft.noise_trash_threshold_pct}
+              step={1}
+              onChange={(value) => setDraft({ ...draft, noise_trash_threshold_pct: value })}
+            />
           </div>
-          <label className="mt-3 block"><span className="label">Base URL</span><input className="field" value={draft.llm.base_url} onChange={(event) => updateLLM({ base_url: event.target.value })} /></label>
-          <label className="mt-3 block"><span className="label">{t('apiKey')}</span><input className="field" type="password" value={draft.llm.api_key ?? ''} onChange={(event) => updateLLM({ api_key: event.target.value })} placeholder="***" /></label>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label><span className="label">{t('fastModel')}</span><input className="field" value={draft.llm.fast_model} onChange={(event) => updateLLM({ fast_model: event.target.value })} /></label>
-            <label><span className="label">{t('smartModel')}</span><input className="field" value={draft.llm.smart_model} onChange={(event) => updateLLM({ smart_model: event.target.value })} /></label>
-            <label><span className="label">{t('visionModel')}</span><input className="field" value={draft.llm.vision_model ?? ''} onChange={(event) => updateLLM({ vision_model: event.target.value })} /></label>
-            <NumberField label="Timeout sec" value={draft.llm.request_timeout_sec} onChange={(value) => updateLLM({ request_timeout_sec: value })} />
+
+          <div className="space-y-2.5">
+            <ToggleRow
+              label={t('sound')}
+              checked={draft.sound_enabled}
+              onChange={(value) => setDraft({ ...draft, sound_enabled: value })}
+            />
+            <ToggleRow
+              label={t('haptics')}
+              checked={draft.haptic_enabled}
+              onChange={(value) => setDraft({ ...draft, haptic_enabled: value })}
+            />
+            <ToggleRow
+              label={t('noiseGuard')}
+              help={copy.help.noiseGuard}
+              checked={draft.noise_guard_enabled}
+              onChange={(value) => setDraft({ ...draft, noise_guard_enabled: value })}
+            />
+            <ToggleRow
+              label={copy.autoReadLabel}
+              help={copy.help.autoRead}
+              checked={draft.auto_read_enabled}
+              onChange={(value) => setDraft({ ...draft, auto_read_enabled: value })}
+            />
+            <ToggleRow
+              label={copy.autoJoinLabel}
+              help={copy.help.autoJoin}
+              checked={draft.auto_join_enabled}
+              onChange={(value) => setDraft({ ...draft, auto_join_enabled: value })}
+            />
           </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button className="btn" onClick={() => void testLLM()} disabled={busy}><KeyRound className="h-4 w-4" /> {t('testConnection')}</button>
-            {models.length > 0 && <span className="text-xs text-slate-500">{models.slice(0, 4).join(', ')}{models.length > 4 ? '…' : ''}</span>}
+
+          <div>
+            <FieldLabel label={t('webhookUrl')} help={copy.help.webhook} />
+            <input
+              className="field"
+              value={draft.webhook_url ?? ''}
+              onChange={(event) => setDraft({ ...draft, webhook_url: event.target.value })}
+              placeholder="https://example.com/webhook"
+            />
           </div>
         </Panel>
 
-        <Panel className="p-5">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Bot className="h-4 w-4 text-violet-300" /> {t('ownerBot')}</h3>
-          <label className="block"><span className="label">Bot token</span><input className="field" type="password" value={draft.owner_bot_token ?? ''} onChange={(event) => setDraft({ ...draft, owner_bot_token: event.target.value })} placeholder="***" /></label>
-          <NumberField className="mt-3" label="Owner Telegram ID" value={draft.owner_telegram_id} onChange={(value) => setDraft({ ...draft, owner_telegram_id: value })} />
-          <button className="btn mt-3" onClick={() => void saveBot()} disabled={busy}><Bell className="h-4 w-4" /> {t('save')}</button>
+        <Panel className="space-y-4 p-5">
+          <CardHeader icon={<BrainCircuit className="h-4 w-4 text-accent" />} title={copy.secLLM} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <FieldLabel label={copy.providerLabel} />
+              <Select
+                className="w-full"
+                value={draft.llm.provider}
+                onChange={(event) => updateLLM({ provider: event.target.value })}
+              >
+                {['ollama', 'openrouter', 'openai', 'gemini', 'custom'].map((provider) => (
+                  <option key={provider} value={provider}>
+                    {provider}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <FieldLabel label={copy.presetIdLabel} />
+              <input
+                className="field"
+                value={draft.llm.preset_id}
+                onChange={(event) => updateLLM({ preset_id: event.target.value })}
+              />
+            </div>
+          </div>
+
+          <div>
+            <FieldLabel label={copy.baseURL} />
+            <input
+              className="field"
+              value={draft.llm.base_url}
+              onChange={(event) => updateLLM({ base_url: event.target.value })}
+            />
+          </div>
+
+          <div>
+            <FieldLabel label={t('apiKey')} help={copy.help.llmApiKey} />
+            <input
+              className="field"
+              type="password"
+              value={draft.llm.api_key ?? ''}
+              onChange={(event) => updateLLM({ api_key: event.target.value })}
+              placeholder={copy.apiKeyOptional}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <FieldLabel label={t('fastModel')} help={copy.help.llmFastSmart} />
+              <input
+                className="field"
+                value={draft.llm.fast_model}
+                onChange={(event) => updateLLM({ fast_model: event.target.value })}
+              />
+            </div>
+            <div>
+              <FieldLabel label={t('smartModel')} />
+              <input
+                className="field"
+                value={draft.llm.smart_model}
+                onChange={(event) => updateLLM({ smart_model: event.target.value })}
+              />
+            </div>
+            <div>
+              <FieldLabel label={t('visionModel')} />
+              <input
+                className="field"
+                value={draft.llm.vision_model ?? ''}
+                onChange={(event) => updateLLM({ vision_model: event.target.value })}
+              />
+            </div>
+            <NumberField
+              label={copy.timeoutSecLabel}
+              value={draft.llm.request_timeout_sec}
+              onChange={(value) => updateLLM({ request_timeout_sec: value })}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" className="btn" onClick={() => void testLLM()} disabled={busy}>
+              <KeyRound className="h-4 w-4 text-accent" /> {t('testConnection')}
+            </button>
+            {models.length > 0 && (
+              <span className="text-xs text-muted">
+                {models.slice(0, 4).join(', ')}
+                {models.length > 4 ? '…' : ''}
+              </span>
+            )}
+          </div>
         </Panel>
 
-        <Panel className="p-5">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Shield className="h-4 w-4 text-amber-200" /> Offer guardrails</h3>
-          <ToggleRow label={t('allowHr')} checked={draft.allow_hr_vacancies} onChange={(value) => setDraft({ ...draft, allow_hr_vacancies: value })} />
-          <ToggleRow label={t('allowPartnerships')} checked={draft.allow_partnerships} onChange={(value) => setDraft({ ...draft, allow_partnerships: value })} />
-          <div className="mt-4 flex flex-wrap gap-2">
-            {(draft.target_languages ?? []).map((code) => <Badge key={code} tone="cyan">{code}</Badge>)}
+        <Panel className="space-y-4 p-5">
+          <CardHeader
+            icon={<Bot className="h-4 w-4 text-violet-300" />}
+            title={t('ownerBot')}
+            help={copy.help.ownerBot}
+          />
+          <div>
+            <FieldLabel label={copy.botTokenLabel} />
+            <input
+              className="field"
+              type="password"
+              value={draft.owner_bot_token ?? ''}
+              onChange={(event) => setDraft({ ...draft, owner_bot_token: event.target.value })}
+              placeholder="***"
+            />
           </div>
-          <p className="mt-3 text-xs text-slate-500">Language: {language.toUpperCase()} · {draft.setup_completed ? 'Setup completed' : 'Setup pending'}</p>
+          <NumberField
+            label={copy.ownerIdLabel}
+            value={draft.owner_telegram_id}
+            onChange={(value) => setDraft({ ...draft, owner_telegram_id: value })}
+          />
+          <button type="button" className="btn" onClick={() => void saveBot()} disabled={busy}>
+            <Bell className="h-4 w-4 text-accent" /> {t('save')}
+          </button>
+        </Panel>
+
+        <Panel className="space-y-3 p-5">
+          <CardHeader icon={<Shield className="h-4 w-4 text-amber-300" />} title={copy.secGuardrails} />
+          <ToggleRow
+            label={t('allowHr')}
+            help={copy.help.radarHR}
+            checked={draft.allow_hr_vacancies}
+            onChange={(value) => setDraft({ ...draft, allow_hr_vacancies: value })}
+          />
+          <ToggleRow
+            label={t('allowPartnerships')}
+            help={copy.help.radarPartnerships}
+            checked={draft.allow_partnerships}
+            onChange={(value) => setDraft({ ...draft, allow_partnerships: value })}
+          />
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {(draft.target_languages ?? []).map((code) => (
+              <Badge key={code} tone="cyan">
+                {code.toUpperCase()}
+              </Badge>
+            ))}
+          </div>
+          <p className="text-xs text-muted">
+            {t('language')}: {language.toUpperCase()} ·{' '}
+            {draft.setup_completed ? copy.setupDone : copy.setupPending}
+          </p>
         </Panel>
       </div>
     </div>
   );
 }
 
-function ToggleRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <div className="flex items-center justify-between gap-3 text-sm text-slate-300"><span>{label}</span><Toggle checked={checked} onChange={onChange} /></div>;
-}
-
-function NumberField({ label, value, onChange, step = 1, className = '' }: { label: string; value: number; onChange: (value: number) => void; step?: number; className?: string }) {
-  return <label className={`block ${className}`}><span className="label">{label}</span><input className="field" type="number" step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} /></label>;
+function NumberField({
+  label,
+  help,
+  value,
+  onChange,
+  step = 1,
+}: {
+  label: string;
+  help?: string;
+  value: number;
+  onChange: (value: number) => void;
+  step?: number;
+}) {
+  return (
+    <div>
+      <FieldLabel label={label} help={help} />
+      <input
+        className="field"
+        type="number"
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </div>
+  );
 }

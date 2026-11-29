@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Beaker, BrainCircuit, Plus, Save, Sparkles, Trash2, Wand2 } from 'lucide-react';
-import { api, type EvalResult, type RadarProfile, type RadarTag, type RadarVersion, type SimulateResult } from '../api/client';
-import { Badge, EmptyState, ErrorState, Loading, Panel, SectionTitle, SpinnerButton, Toggle } from '../components/ui';
+import {
+  api, type EvalResult, type RadarProfile, type RadarTag, type RadarVersion, type SimulateResult,
+} from '../api/client';
+import {
+  Badge, CardHeader, EmptyState, ErrorState, FieldLabel, HelpTip, Loading, Panel, SectionTitle,
+  Select, SpinnerButton, Toggle, ToggleRow,
+} from '../components/ui';
 import { useI18n, LANGUAGES } from '../i18n';
+import { getUICopy } from '../i18n/copy';
 import { useApp } from '../appContext';
 
 const EMPTY_RADAR: Partial<RadarProfile> = {
-  name: 'My radar',
+  name: '',
   description: '',
-  target_languages: ['en', 'ru'],
+  target_languages: ['ru', 'en'],
   tags: [],
   stop_phrases: [],
   learned_stop_words: [],
@@ -21,6 +27,7 @@ const EMPTY_RADAR: Partial<RadarProfile> = {
 
 export default function RadarView() {
   const { t, language } = useI18n();
+  const copy = useMemo(() => getUICopy(language), [language]);
   const { settings, refreshSetup } = useApp();
   const [radars, setRadars] = useState<RadarProfile[]>([]);
   const [draft, setDraft] = useState<Partial<RadarProfile>>(EMPTY_RADAR);
@@ -48,7 +55,7 @@ export default function RadarView() {
         setStopText(chosen.stop_phrases.join('\n'));
         void loadVersions(chosen.id);
       } else {
-        setDraft(EMPTY_RADAR);
+        setDraft({ ...EMPTY_RADAR, name: copy.radarNamePlaceholder.replace(/^[^:]+:\s*/, '') });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -58,10 +65,16 @@ export default function RadarView() {
   };
 
   const loadVersions = async (id: number) => {
-    try { setVersions(await api.radarVersions(id)); } catch { setVersions([]); }
+    try {
+      setVersions(await api.radarVersions(id));
+    } catch {
+      setVersions([]);
+    }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tags = useMemo(() => draft.tags ?? [], [draft.tags]);
   const selectedLanguages = draft.target_languages ?? [];
@@ -69,18 +82,29 @@ export default function RadarView() {
   const toggleLanguage = (code: string) => {
     setDraft((current) => {
       const list = current.target_languages ?? [];
-      return { ...current, target_languages: list.includes(code) ? list.filter((item) => item !== code) : [...list, code] };
+      return {
+        ...current,
+        target_languages: list.includes(code)
+          ? list.filter((item) => item !== code)
+          : [...list, code],
+      };
     });
   };
 
   const updateTag = (index: number, patch: Partial<RadarTag>) => {
-    setDraft((current) => ({ ...current, tags: (current.tags ?? []).map((tag, i) => (i === index ? { ...tag, ...patch } : tag)) }));
+    setDraft((current) => ({
+      ...current,
+      tags: (current.tags ?? []).map((tag, i) => (i === index ? { ...tag, ...patch } : tag)),
+    }));
   };
 
   const addTag = () => {
     const phrase = newTag.trim();
     if (!phrase) return;
-    setDraft((current) => ({ ...current, tags: [...(current.tags ?? []), { phrase, kind: newTagKind, weight: 1, enabled: true }] }));
+    setDraft((current) => ({
+      ...current,
+      tags: [...(current.tags ?? []), { phrase, kind: newTagKind, weight: 1, enabled: true }],
+    }));
     setNewTag('');
   };
 
@@ -90,9 +114,15 @@ export default function RadarView() {
     try {
       const payload: Partial<RadarProfile> = {
         ...draft,
-        stop_phrases: stopText.split('\n').map((line) => line.trim()).filter(Boolean),
+        name: (draft.name ?? '').trim() || t('radar'),
+        stop_phrases: stopText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean),
       };
-      const saved = draft.id ? await api.updateRadar(payload as RadarProfile) : await api.createRadar(payload);
+      const saved = draft.id
+        ? await api.updateRadar(payload as RadarProfile)
+        : await api.createRadar(payload);
       setDraft(saved);
       setStopText(saved.stop_phrases.join('\n'));
       await load();
@@ -106,13 +136,17 @@ export default function RadarView() {
 
   const suggest = async () => {
     if (!draft.description?.trim()) {
-      setError('Add a business description first');
+      setError(copy.simAddDescFirst);
       return;
     }
     setBusy(true);
     setError('');
     try {
-      const result = await api.suggestRadar(draft.description, selectedLanguages.length ? selectedLanguages : settings.target_languages, language);
+      const result = await api.suggestRadar(
+        draft.description,
+        selectedLanguages.length ? selectedLanguages : settings.target_languages,
+        language,
+      );
       const suggested: RadarTag[] = result.tags.map((tag) => ({
         phrase: tag.phrase,
         kind: tag.kind === 'live' ? 'live' : 'root',
@@ -126,7 +160,9 @@ export default function RadarView() {
         quality_score: result.quality_score,
         quality_notes: result.quality_notes,
       }));
-      setStopText((current) => [...new Set([...current.split('\n').filter(Boolean), ...result.stop_phrases])].join('\n'));
+      setStopText((current) =>
+        [...new Set([...current.split('\n').filter(Boolean), ...result.stop_phrases])].join('\n'),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -137,25 +173,40 @@ export default function RadarView() {
   const simulate = async () => {
     if (!simMessage.trim()) return;
     if (!draft.id) {
-      setError('Save the radar before running a dry-run');
+      setError(copy.simSaveFirst);
       return;
     }
     setSimBusy(true);
     setError('');
     try {
-      setSimResult(await api.simulate({
-        radar_id: draft.id,
-        message: simMessage,
-        use_llm: useLLM,
-        author_id: 1,
-        author_name: 'Simulator',
-        chat_id: 1,
-        msg_id: 1,
-      }));
+      setSimResult(
+        await api.simulate({
+          radar_id: draft.id,
+          message: simMessage,
+          use_llm: useLLM,
+          author_id: 1,
+          author_name: 'Simulator',
+          chat_id: 1,
+          msg_id: 1,
+        }),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSimBusy(false);
+    }
+  };
+
+  const versionSourceLabel = (src: string) => {
+    switch (src) {
+      case 'ai_audit':
+        return copy.versionSourceAudit;
+      case 'wizard':
+        return copy.versionSourceWizard;
+      case 'auto_learn':
+        return copy.versionSourceAuto;
+      default:
+        return copy.versionSourceManual;
     }
   };
 
@@ -165,103 +216,283 @@ export default function RadarView() {
   return (
     <div>
       <SectionTitle
-        eyebrow="Tier-0"
+        eyebrow={copy.eyebrowRadar}
         title={t('radar')}
         subtitle={t('radarSubtitle')}
-        actions={(
+        actions={
           <>
-            <button className="btn" onClick={() => void suggest()} disabled={busy}><Sparkles className="h-4 w-4" /> {t('suggest')}</button>
-            <SpinnerButton loading={busy} onClick={() => void save()}><Save className="h-4 w-4" /> {t('save')}</SpinnerButton>
+            <button type="button" className="btn" onClick={() => void suggest()} disabled={busy}>
+              <Sparkles className="h-4 w-4 text-accent" /> {t('suggest')}
+            </button>
+            <SpinnerButton loading={busy} onClick={() => void save()}>
+              <Save className="h-4 w-4" /> {t('save')}
+            </SpinnerButton>
           </>
-        )}
+        }
       />
 
-      {error && <p className="mb-3 rounded-xl border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
+      {error && (
+        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+          {error}
+        </p>
+      )}
 
-      <div className="grid gap-4 xl:grid-cols-[1.3fr_0.7fr]">
-        <Panel className="p-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label><span className="label">Name</span><input className="field" value={draft.name ?? ''} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-            <div className="flex items-end gap-3">
-              <div><span className="label">{t('score')}</span><Badge tone={(draft.quality_score ?? 0) >= 70 ? 'mint' : 'amber'}>{draft.quality_score ?? 0}/100</Badge></div>
-              <div className="ml-auto flex items-center gap-2 text-sm text-slate-300">
-                <Toggle checked={Boolean(draft.is_active)} onChange={(value) => setDraft({ ...draft, is_active: value })} />
-                Active
-              </div>
+      <div className="grid gap-5 xl:grid-cols-[1.35fr_0.85fr]">
+        <Panel className="space-y-5 p-5">
+          {/* Row 1: Name + Score + Active cleanly aligned */}
+          <div className="grid gap-4 md:grid-cols-[1fr_auto_auto] md:items-end">
+            <div className="min-w-0">
+              <FieldLabel label={copy.radarNameLabel} />
+              <input
+                className="field"
+                value={draft.name ?? ''}
+                placeholder={copy.radarNamePlaceholder}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+              />
             </div>
-          </div>
-          <label className="mt-4 block"><span className="label">Business offer / description</span>
-            <textarea className="field min-h-24 resize-y" value={draft.description ?? ''} onChange={(event) => setDraft({ ...draft, description: event.target.value })} placeholder="I build high-converting websites and landing pages for SaaS teams..." />
-          </label>
 
-          <div className="mt-4">
-            <span className="label">{t('language')}</span>
-            <div className="flex flex-wrap gap-1.5">
-              {LANGUAGES.map((item) => (
-                <button key={item.code} type="button" onClick={() => toggleLanguage(item.code)} className={`rounded-full border px-2.5 py-1 text-[11px] ${selectedLanguages.includes(item.code) ? 'border-mint/40 bg-mint/10 text-mint' : 'border-white/10 bg-white/[0.03] text-slate-400'}`}>
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-5">
-            <div className="mb-2 flex items-center justify-between"><span className="label mb-0">{t('tags')} ({tags.length})</span><span className="text-[11px] text-slate-500">70% root · 30% live</span></div>
-            <div className="space-y-2">
-              {tags.map((tag, index) => (
-                <div key={`${tag.phrase}-${index}`} className="flex items-center gap-2 rounded-xl border border-white/[0.05] bg-white/[0.02] p-2">
-                  <input className="field flex-1 border-0 bg-transparent px-1" value={tag.phrase} onChange={(event) => updateTag(index, { phrase: event.target.value })} />
-                  <select className="rounded-lg border border-white/10 bg-ink/80 px-2 py-1 text-xs text-slate-300" value={tag.kind} onChange={(event) => updateTag(index, { kind: event.target.value as 'root' | 'live' })}>
-                    <option value="root">{t('root')}</option><option value="live">{t('live')}</option>
-                  </select>
-                  <input className="w-16 rounded-lg border border-white/10 bg-ink/80 px-2 py-1 text-xs text-slate-300" type="number" min="0.5" max="2" step="0.1" value={tag.weight} onChange={(event) => updateTag(index, { weight: Number(event.target.value) })} />
-                  <Toggle checked={tag.enabled} onChange={(value) => updateTag(index, { enabled: value })} />
-                  <button className="btn h-7 w-7 p-0 text-slate-500" onClick={() => setDraft({ ...draft, tags: tags.filter((_, i) => i !== index) })}><Trash2 className="h-3.5 w-3.5" /></button>
-                </div>
-              ))}
-            </div>
-            <div className="mt-2 flex gap-2">
-              <input className="field flex-1" value={newTag} onChange={(event) => setNewTag(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') addTag(); }} placeholder="website development" />
-              <select className="field max-w-[6.5rem]" value={newTagKind} onChange={(event) => setNewTagKind(event.target.value as 'root' | 'live')}><option value="root">root</option><option value="live">live</option></select>
-              <button className="btn" onClick={addTag}><Plus className="h-4 w-4" /></button>
-            </div>
-          </div>
-
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <label><span className="label">{t('stopPhrases')}</span><textarea className="field min-h-24" value={stopText} onChange={(event) => setStopText(event.target.value)} placeholder={'giveaway\nказино'} /></label>
             <div>
-              <span className="label">{t('learnedStopWords')}</span>
-              <div className="flex min-h-24 flex-wrap content-start gap-1.5 rounded-xl border border-white/10 bg-ink/50 p-2">
-                {(draft.learned_stop_words ?? []).length === 0 ? <span className="text-xs text-slate-500">{t('noData')}</span> : (draft.learned_stop_words ?? []).map((word) => <Badge key={word} tone="violet">{word}</Badge>)}
+              <FieldLabel label={t('score')} help={copy.help.radarScore} />
+              <div className="flex h-10 items-center rounded-lg border border-line bg-raised px-3">
+                <Badge tone={(draft.quality_score ?? 0) >= 70 ? 'mint' : 'amber'}>
+                  {draft.quality_score ?? 0} / 100
+                </Badge>
+              </div>
+            </div>
+
+            <div>
+              <FieldLabel label={copy.radarActiveLabel} help={copy.help.radarActive} />
+              <div className="flex h-10 items-center gap-2.5 rounded-lg border border-line bg-raised px-3">
+                <Toggle
+                  checked={Boolean(draft.is_active)}
+                  onChange={(value) => setDraft({ ...draft, is_active: value })}
+                  label={copy.radarActiveLabel}
+                />
+                <span className="text-xs font-medium text-ink-text">
+                  {draft.is_active ? copy.accActive : copy.accDisabled}
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm text-slate-300"><Toggle checked={Boolean(draft.allow_hr_vacancies)} onChange={(value) => setDraft({ ...draft, allow_hr_vacancies: value })} /> {t('allowHr')}</label>
-            <label className="flex items-center gap-2 text-sm text-slate-300"><Toggle checked={Boolean(draft.allow_partnerships)} onChange={(value) => setDraft({ ...draft, allow_partnerships: value })} /> {t('allowPartnerships')}</label>
+          {/* Business offer */}
+          <div>
+            <FieldLabel label={copy.offerLabel} help={copy.help.radarOffer} />
+            <textarea
+              className="field min-h-28 resize-y"
+              value={draft.description ?? ''}
+              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+              placeholder={copy.offerPlaceholder}
+            />
+          </div>
+
+          {/* Languages */}
+          <div>
+            <FieldLabel label={copy.targetLanguagesLabel} help={copy.help.radarLangs} />
+            <div className="flex flex-wrap gap-1.5">
+              {LANGUAGES.map((item) => {
+                const selected = selectedLanguages.includes(item.code);
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => toggleLanguage(item.code)}
+                    className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors duration-150 ${
+                      selected
+                        ? 'border-accent/60 bg-accent/15 text-accent'
+                        : 'border-line bg-raised text-muted hover:border-line-strong hover:text-ink-text'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tags */}
+          <div>
+            <FieldLabel
+              label={`${t('tags')} (${tags.length})`}
+              help={copy.help.radarTags}
+              hint={copy.tagsHint7030}
+            />
+            {tags.length > 0 && (
+              <div className="mb-3 space-y-2">
+                {tags.map((tag, index) => (
+                  <div
+                    key={`${tag.phrase}-${index}`}
+                    className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/65 p-2 sm:flex-nowrap"
+                  >
+                    <input
+                      className="h-8 min-w-[140px] flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm text-ink-text outline-none focus:border-accent/50 focus:bg-bg/60"
+                      value={tag.phrase}
+                      onChange={(event) => updateTag(index, { phrase: event.target.value })}
+                    />
+                    <Select
+                      compact
+                      className="w-32 shrink-0"
+                      value={tag.kind}
+                      onChange={(event) =>
+                        updateTag(index, { kind: event.target.value as 'root' | 'live' })
+                      }
+                    >
+                      <option value="root">{copy.tagRootLabel}</option>
+                      <option value="live">{copy.tagLiveLabel}</option>
+                    </Select>
+                    <input
+                      className="h-8 w-16 shrink-0 rounded-lg border border-line bg-bg/70 px-2 text-center text-xs text-ink-text outline-none focus:border-accent"
+                      type="number"
+                      min="0.5"
+                      max="2"
+                      step="0.1"
+                      title={t('weight')}
+                      value={tag.weight}
+                      onChange={(event) => updateTag(index, { weight: Number(event.target.value) })}
+                    />
+                    <Toggle
+                      checked={tag.enabled}
+                      onChange={(value) => updateTag(index, { enabled: value })}
+                      label={tag.phrase}
+                    />
+                    <button
+                      type="button"
+                      className="btn-sm h-8 w-8 p-0 text-muted hover:text-rose-300"
+                      aria-label={t('delete')}
+                      onClick={() =>
+                        setDraft({ ...draft, tags: tags.filter((_, i) => i !== index) })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                className="field flex-1"
+                value={newTag}
+                onChange={(event) => setNewTag(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addTag();
+                  }
+                }}
+                placeholder={copy.tagPlaceholder}
+              />
+              <div className="flex gap-2">
+                <Select
+                  className="flex-1 sm:w-36"
+                  value={newTagKind}
+                  onChange={(event) => setNewTagKind(event.target.value as 'root' | 'live')}
+                >
+                  <option value="root">{copy.tagRootLabel}</option>
+                  <option value="live">{copy.tagLiveLabel}</option>
+                </Select>
+                <button type="button" className="btn px-3" onClick={addTag} aria-label={t('tags')}>
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Stop phrases + Learned stop words */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <FieldLabel label={t('stopPhrases')} help={copy.help.radarStopPhrases} />
+              <textarea
+                className="field min-h-28 resize-y"
+                value={stopText}
+                onChange={(event) => setStopText(event.target.value)}
+                placeholder={copy.stopPlaceholder}
+              />
+            </div>
+            <div>
+              <FieldLabel label={t('learnedStopWords')} help={copy.help.radarLearnedStops} />
+              <div className="flex min-h-28 flex-wrap content-start gap-1.5 rounded-lg border border-line bg-raised/60 p-3">
+                {(draft.learned_stop_words ?? []).length === 0 ? (
+                  <span className="text-xs leading-relaxed text-muted">{copy.learnedEmptyHint}</span>
+                ) : (
+                  (draft.learned_stop_words ?? []).map((word) => (
+                    <Badge key={word} tone="violet">
+                      {word}
+                    </Badge>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* HR / Partnerships toggles */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ToggleRow
+              label={t('allowHr')}
+              help={copy.help.radarHR}
+              checked={Boolean(draft.allow_hr_vacancies)}
+              onChange={(value) => setDraft({ ...draft, allow_hr_vacancies: value })}
+            />
+            <ToggleRow
+              label={t('allowPartnerships')}
+              help={copy.help.radarPartnerships}
+              checked={Boolean(draft.allow_partnerships)}
+              onChange={(value) => setDraft({ ...draft, allow_partnerships: value })}
+            />
           </div>
         </Panel>
 
-        <div className="space-y-4">
+        <div className="space-y-5">
+          {/* Sandbox Dry-Run Simulator */}
           <Panel className="p-5">
-            <div className="mb-3 flex items-center gap-2"><Beaker className="h-4 w-4 text-cyan" /><h3 className="text-sm font-semibold">{t('simulator')}</h3></div>
-            <textarea className="field min-h-24" value={simMessage} onChange={(event) => setSimMessage(event.target.value)} placeholder="I need a developer to build a website for my business, budget 3000..." />
-            <div className="mt-3 flex items-center justify-between gap-2">
-              <label className="flex items-center gap-2 text-xs text-slate-400"><Toggle checked={useLLM} onChange={setUseLLM} /> Fast LLM</label>
-              <SpinnerButton loading={simBusy} onClick={() => void simulate()} className="btn-primary"><BrainCircuit className="h-4 w-4" /> {t('runTest')}</SpinnerButton>
+            <CardHeader
+              icon={<Beaker className="h-4 w-4 text-sky" />}
+              title={copy.simTitle}
+              help={copy.help.simulator}
+            />
+            <textarea
+              className="field min-h-28 resize-y"
+              value={simMessage}
+              onChange={(event) => setSimMessage(event.target.value)}
+              placeholder={copy.simPlaceholder}
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs font-medium text-slate-300">
+                <Toggle checked={useLLM} onChange={setUseLLM} label={copy.simUseLLM} />
+                <span>{copy.simUseLLM}</span>
+                <HelpTip text={copy.help.simulatorLLM} />
+              </div>
+              <SpinnerButton loading={simBusy} onClick={() => void simulate()} className="btn-primary">
+                <BrainCircuit className="h-4 w-4" /> {t('runTest')}
+              </SpinnerButton>
             </div>
             {simResult && <SimulationResult result={simResult} />}
           </Panel>
 
+          {/* Version History */}
           <Panel className="p-5">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Wand2 className="h-4 w-4 text-violet-300" /> {t('versions')}</h3>
-            {versions.length === 0 ? <EmptyState text={t('noData')} /> : (
+            <CardHeader
+              icon={<Wand2 className="h-4 w-4 text-violet-300" />}
+              title={t('versions')}
+              help={copy.help.versions}
+            />
+            {versions.length === 0 ? (
+              <EmptyState text={t('noData')} />
+            ) : (
               <div className="space-y-2">
                 {versions.map((version) => (
-                  <div key={version.id} className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-2 text-xs">
-                    <div className="flex items-center justify-between"><Badge tone="cyan">v{version.version}</Badge><span className="text-slate-500">{version.change_source}</span></div>
-                    <p className="mt-1 text-slate-400">{version.audit_summary || version.description || t('noData')}</p>
+                  <div
+                    key={version.id}
+                    className="rounded-xl border border-line bg-raised/60 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge tone="cyan">v{version.version}</Badge>
+                      <span className="text-muted">{versionSourceLabel(version.change_source)}</span>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-slate-300">
+                      {version.audit_summary || version.description || t('noData')}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -274,26 +505,50 @@ export default function RadarView() {
 }
 
 function SimulationResult({ result }: { result: SimulateResult }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const copy = useMemo(() => getUICopy(language), [language]);
   const evaluation: EvalResult = result.eval;
   return (
-    <div className="mt-4 rounded-xl border border-white/[0.07] bg-ink/40 p-3 text-xs">
+    <div className="mt-4 rounded-xl border border-line bg-bg/70 p-3.5 text-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={evaluation.passed ? 'mint' : 'rose'}>{evaluation.passed ? t('passed') : t('rejected')}</Badge>
+        <Badge tone={evaluation.passed ? 'mint' : 'rose'}>
+          {evaluation.passed ? t('passed') : t('rejected')}
+        </Badge>
         {!evaluation.passed && <span className="text-rose-300">{evaluation.reject_reason}</span>}
-        <span className="text-slate-400">{evaluation.detected_lang.toUpperCase()} · {(evaluation.latency_micros / 1000).toFixed(2)} ms</span>
-        <span className="ml-auto text-slate-300">score {evaluation.score.toFixed(1)}</span>
+        <span className="text-muted">
+          {evaluation.detected_lang.toUpperCase()} · {(evaluation.latency_micros / 1000).toFixed(2)} ms
+        </span>
+        <span className="ml-auto font-semibold text-ink-text">
+          {copy.simScoreLabel}: {evaluation.score.toFixed(1)}
+        </span>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-1 text-[11px] text-slate-400">
-        <span>BM25 {evaluation.breakdown.bm25_score.toFixed(1)}</span>
-        <span>Intent {evaluation.breakdown.intent_score.toFixed(1)}</span>
-        <span>DIY {evaluation.breakdown.diy_fatigue_score.toFixed(1)}</span>
-        <span>Seller {evaluation.breakdown.seller_penalty.toFixed(1)}</span>
+      <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
+        <div className="rounded-lg border border-line bg-raised/60 px-2.5 py-1.5">
+          <span className="text-muted">{copy.simBM25}:</span>{' '}
+          <b className="text-ink-text">{evaluation.breakdown.bm25_score.toFixed(1)}</b>
+        </div>
+        <div className="rounded-lg border border-line bg-raised/60 px-2.5 py-1.5">
+          <span className="text-muted">{copy.simIntent}:</span>{' '}
+          <b className="text-accent">{evaluation.breakdown.intent_score.toFixed(1)}</b>
+        </div>
+        <div className="rounded-lg border border-line bg-raised/60 px-2.5 py-1.5">
+          <span className="text-muted">{copy.simDIY}:</span>{' '}
+          <b className="text-sky">{evaluation.breakdown.diy_fatigue_score.toFixed(1)}</b>
+        </div>
+        <div className="rounded-lg border border-line bg-raised/60 px-2.5 py-1.5">
+          <span className="text-muted">{copy.simSeller}:</span>{' '}
+          <b className="text-rose-300">{evaluation.breakdown.seller_penalty.toFixed(1)}</b>
+        </div>
       </div>
-      {evaluation.matched_tags?.length ? <p className="mt-2 text-[11px] text-slate-400">matched: {evaluation.matched_tags.join(', ')}</p> : null}
+      {evaluation.matched_tags?.length ? (
+        <p className="mt-2.5 text-[11px] text-muted">
+          {copy.simMatchedLabel}: <span className="text-slate-200">{evaluation.matched_tags.join(', ')}</span>
+        </p>
+      ) : null}
       {result.qualify && (
-        <div className="mt-2 border-t border-white/[0.06] pt-2 text-slate-300">
-          LLM: {result.qualify.score} · {result.qualify.category} · {result.qualify.reason}
+        <div className="mt-2.5 border-t border-line pt-2.5 text-slate-200">
+          <span className="font-semibold text-accent">{copy.simLLMVerdict}:</span>{' '}
+          {result.qualify.score}/100 · {result.qualify.category} — {result.qualify.reason}
         </div>
       )}
       {result.llm_error && <p className="mt-2 text-amber-200">{result.llm_error}</p>}

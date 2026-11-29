@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Bot, Check, Cpu, MemoryStick, Phone, Radar, RefreshCw, Smartphone, Sparkles, X } from 'lucide-react';
+import {
+  Bot, Check, Cpu, MemoryStick, Phone, Radar, RefreshCw, Smartphone, Sparkles, X,
+} from 'lucide-react';
 import {
   api, type AuthSessionState, type HardwarePreset, type LLMConfig, type SetupStatus,
 } from '../api/client';
-import { Badge, Panel, SpinnerButton, Toggle } from '../components/ui';
+import { Badge, FieldLabel, HelpTip, Panel, SpinnerButton, ToggleRow } from '../components/ui';
 import { useI18n } from '../i18n';
+import { getUICopy, localizePreset } from '../i18n/copy';
 
 interface Props {
   initial: SetupStatus;
@@ -14,7 +17,8 @@ interface Props {
 }
 
 export default function SetupWizard({ initial, onClose, onComplete }: Props) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const copy = useMemo(() => getUICopy(language), [language]);
   const [step, setStep] = useState(0);
   const [preset, setPreset] = useState<HardwarePreset | null>(null);
   const [config, setConfig] = useState<LLMConfig>(initial.settings.llm);
@@ -54,14 +58,43 @@ export default function SetupWizard({ initial, onClose, onComplete }: Props) {
     if (!telState || !['qr_pending', 'phone_code', 'password_2fa'].includes(telState.step)) return;
     const timer = setInterval(async () => {
       try {
-        const state = await api.telegramStatus();
-        setTelState(state);
+        setTelState(await api.telegramStatus());
       } catch {
         // Keep polling quietly.
       }
     }, 1800);
     return () => clearInterval(timer);
   }, [telState]);
+
+  const tierLabel = (tier: string) => {
+    switch (tier) {
+      case 'weak':
+        return copy.tierWeak;
+      case 'balanced':
+        return copy.tierBalanced;
+      case 'workstation':
+        return copy.tierWorkstation;
+      default:
+        return copy.tierBYOK;
+    }
+  };
+
+  const authStepLabel = (authStep: string) => {
+    switch (authStep) {
+      case 'qr_pending':
+        return copy.authQRPending;
+      case 'phone_code':
+        return copy.authPhoneCode;
+      case 'password_2fa':
+        return copy.auth2FA;
+      case 'authorized':
+        return copy.authAuthorized;
+      case 'failed':
+        return copy.authFailed;
+      default:
+        return copy.authIdle;
+    }
+  };
 
   const choosePreset = (item: HardwarePreset) => {
     setPreset(item);
@@ -84,7 +117,11 @@ export default function SetupWizard({ initial, onClose, onComplete }: Props) {
     setError('');
     try {
       const result = await api.testLLM(config);
-      setTestResult(result.ok ? `Connected${result.models?.length ? ` · ${result.models.slice(0, 5).join(', ')}` : ''}` : result.error ?? 'Connection failed');
+      setTestResult(
+        result.ok
+          ? `${copy.connectedOK}${result.models?.length ? ` · ${result.models.slice(0, 5).join(', ')}` : ''}`
+          : result.error ?? copy.connectionFailed,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -108,30 +145,61 @@ export default function SetupWizard({ initial, onClose, onComplete }: Props) {
   const startQR = async () => {
     setBusy(true);
     setError('');
-    try { setTelState(await api.telegramQR()); } catch (err) { setError(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+    try {
+      setTelState(await api.telegramQR());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submitPhone = async () => {
     setBusy(true);
     setError('');
-    try { setTelState(await api.telegramPhone(phone)); } catch (err) { setError(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+    try {
+      setTelState(await api.telegramPhone(phone));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submitCode = async () => {
     setBusy(true);
     setError('');
-    try { setTelState(await api.telegramCode(code)); } catch (err) { setError(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+    try {
+      setTelState(await api.telegramCode(code));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const submitPassword = async () => {
     setBusy(true);
     setError('');
-    try { setTelState(await api.telegramPassword(password)); } catch (err) { setError(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+    try {
+      setTelState(await api.telegramPassword(password));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const importChats = async () => {
     setBusy(true);
-    try { await api.importDialogs(); setError(''); } catch (err) { setError(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+    try {
+      await api.importDialogs();
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const complete = async () => {
@@ -152,57 +220,162 @@ export default function SetupWizard({ initial, onClose, onComplete }: Props) {
     }
   };
 
+  const steps = [copy.stepLLM, copy.stepTelegram, copy.stepBot];
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-ink/80 p-3 backdrop-blur-md sm:p-6">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-6">
       <div className="mx-auto max-w-4xl">
         <Panel className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.06] p-5">
+          <div className="flex items-center justify-between border-b border-line p-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-mint/30 bg-mint/10"><Radar className="h-5 w-5 text-mint" /></div>
-              <div><h1 className="text-lg font-semibold">{t('setup')}</h1><p className="text-xs text-slate-500">{t('setupSubtitle')}</p></div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/15">
+                <Radar className="h-5 w-5 text-accent" />
+              </div>
+              <div>
+                <h1 className="text-lg font-bold tracking-tight text-ink-text">{t('setup')}</h1>
+                <p className="text-xs text-muted">{t('setupSubtitle')}</p>
+              </div>
             </div>
-            <button className="btn h-9 w-9 p-0" onClick={onClose} aria-label={t('cancel')}><X className="h-4 w-4" /></button>
+            <button type="button" className="btn h-9 w-9 p-0" onClick={onClose} aria-label={t('cancel')}>
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-1 border-b border-white/[0.06] px-4 py-2">
-            {['LLM', 'Telegram', 'Owner bot'].map((label, index) => (
-              <button key={label} className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs ${step === index ? 'bg-mint/10 text-mint' : 'text-slate-500'}`} onClick={() => setStep(index)}>
-                <span className={`flex h-5 w-5 items-center justify-center rounded-full border text-[10px] ${step >= index ? 'border-mint/40 text-mint' : 'border-white/10'}`}>{step > index ? <Check className="h-3 w-3" /> : index + 1}</span>
-                {label}
+          <div className="grid grid-cols-3 gap-1.5 border-b border-line bg-bg/50 p-3">
+            {steps.map((label, index) => (
+              <button
+                key={label}
+                type="button"
+                className={`flex h-9 items-center justify-center gap-2 rounded-lg border px-2 text-xs font-semibold transition-colors ${
+                  step === index
+                    ? 'border-accent/40 bg-accent/12 text-accent'
+                    : 'border-transparent text-muted hover:bg-raised hover:text-ink-text'
+                }`}
+                onClick={() => setStep(index)}
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] ${
+                    step >= index ? 'border-accent/60 text-accent' : 'border-line'
+                  }`}
+                >
+                  {step > index ? <Check className="h-3 w-3" /> : index + 1}
+                </span>
+                <span className="truncate">{label}</span>
               </button>
             ))}
           </div>
 
           <div className="p-5">
-            {error && <p className="mb-4 rounded-xl border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-200">{error}</p>}
+            {error && (
+              <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-sm text-rose-200">
+                {error}
+              </p>
+            )}
 
             {step === 0 && (
               <div>
-                <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <HardwareStat icon={MemoryStick} label="RAM" value={`${initial.hardware.ram_gb} GB`} />
-                  <HardwareStat icon={Cpu} label="CPU" value={`${initial.hardware.cpu_cores} cores`} />
-                  <HardwareStat icon={Sparkles} label={t('recommended')} value={initial.hardware.recommended_tier} />
-                  <HardwareStat icon={Radar} label="OS" value={`${initial.hardware.os}/${initial.hardware.arch}`} />
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                    {t('hardware')}
+                  </span>
+                  <HelpTip text={copy.help.hwDetection} />
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {presets.map((item) => (
-                    <button key={item.id} onClick={() => choosePreset(item)} className={`rounded-xl border p-3 text-left transition-colors duration-150 ${preset?.id === item.id ? 'border-mint/40 bg-mint/[0.07]' : 'border-white/[0.06] bg-white/[0.02] hover:border-white/15'}`}>
-                      <div className="flex items-center gap-2"><span className="text-sm font-medium">{item.title}</span>{item.recommended && <Badge tone="mint">{t('recommended')}</Badge>}{item.requires_key && <Badge tone="amber">BYOK</Badge>}</div>
-                      <p className="mt-1 line-clamp-2 text-xs text-slate-500">{item.description}</p>
-                      <p className="mt-1 text-[10px] text-slate-600">{item.fast_model} · {item.tier}</p>
-                    </button>
-                  ))}
+                <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <HardwareStat icon={MemoryStick} label={copy.hwRAM} value={`${initial.hardware.ram_gb} GB`} />
+                  <HardwareStat icon={Cpu} label={copy.hwCPU} value={copy.hwCores(initial.hardware.cpu_cores)} />
+                  <HardwareStat icon={Sparkles} label={copy.hwTier} value={tierLabel(initial.hardware.recommended_tier)} />
+                  <HardwareStat icon={Radar} label={copy.hwOS} value={`${initial.hardware.os}/${initial.hardware.arch}`} />
                 </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <label><span className="label">Base URL</span><input className="field" value={config.base_url} onChange={(event) => setConfig({ ...config, base_url: event.target.value })} /></label>
-                  <label><span className="label">API key</span><input className="field" type="password" value={config.api_key ?? ''} onChange={(event) => setConfig({ ...config, api_key: event.target.value })} placeholder="optional for Ollama" /></label>
-                  <label><span className="label">Fast model</span><input className="field" value={config.fast_model} onChange={(event) => setConfig({ ...config, fast_model: event.target.value, smart_model: event.target.value })} /></label>
-                  <label><span className="label">Smart model</span><input className="field" value={config.smart_model} onChange={(event) => setConfig({ ...config, smart_model: event.target.value })} /></label>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {presets.map((item) => {
+                    const loc = localizePreset(item.id, item.title, item.description, language);
+                    const selected = preset?.id === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => choosePreset(item)}
+                        className={`rounded-xl border p-3.5 text-left transition-colors duration-150 ${
+                          selected
+                            ? 'border-accent/60 bg-accent/10'
+                            : 'border-line bg-raised/60 hover:border-line-strong hover:bg-raised'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-semibold text-ink-text">{loc.title}</span>
+                          {item.recommended && <Badge tone="mint">{t('recommended')}</Badge>}
+                          <Badge tone={item.requires_key ? 'amber' : 'cyan'}>
+                            {item.requires_key ? copy.presetBYOK : copy.presetLocalFree}
+                          </Badge>
+                        </div>
+                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                          {loc.description}
+                        </p>
+                        <p className="mt-1.5 font-mono text-[11px] text-slate-400">
+                          {item.fast_model}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
-                {testResult && <p className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-2 text-xs text-slate-300">{testResult}</p>}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button className="btn" disabled={busy} onClick={() => void testLLM()}>{t('testConnection')}</button>
-                  <SpinnerButton loading={busy} className="btn-primary ml-auto" onClick={() => void saveLLM()}>{t('next')}</SpinnerButton>
+
+                <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel label={copy.baseURL} />
+                    <input
+                      className="field"
+                      value={config.base_url}
+                      onChange={(event) => setConfig({ ...config, base_url: event.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel label={t('apiKey')} help={copy.help.llmApiKey} />
+                    <input
+                      className="field"
+                      type="password"
+                      value={config.api_key ?? ''}
+                      onChange={(event) => setConfig({ ...config, api_key: event.target.value })}
+                      placeholder={copy.apiKeyOptional}
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel label={t('fastModel')} help={copy.help.llmFastSmart} />
+                    <input
+                      className="field"
+                      value={config.fast_model}
+                      onChange={(event) =>
+                        setConfig({
+                          ...config,
+                          fast_model: event.target.value,
+                          smart_model: event.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel label={t('smartModel')} />
+                    <input
+                      className="field"
+                      value={config.smart_model}
+                      onChange={(event) => setConfig({ ...config, smart_model: event.target.value })}
+                    />
+                  </div>
+                </div>
+
+                {testResult && (
+                  <p className="mt-3 rounded-lg border border-line bg-raised p-2.5 text-xs text-slate-200">
+                    {testResult}
+                  </p>
+                )}
+
+                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                  <button type="button" className="btn" disabled={busy} onClick={() => void testLLM()}>
+                    {t('testConnection')}
+                  </button>
+                  <SpinnerButton loading={busy} className="btn-primary ml-auto" onClick={() => void saveLLM()}>
+                    {t('next')}
+                  </SpinnerButton>
                 </div>
               </div>
             )}
@@ -210,53 +383,173 @@ export default function SetupWizard({ initial, onClose, onComplete }: Props) {
             {step === 1 && (
               <div>
                 <div className="mb-4 flex gap-2">
-                  <button className={`btn ${loginMode === 'qr' ? 'border-mint/30 text-mint' : ''}`} onClick={() => setLoginMode('qr')}><Smartphone className="h-4 w-4" /> QR</button>
-                  <button className={`btn ${loginMode === 'phone' ? 'border-mint/30 text-mint' : ''}`} onClick={() => setLoginMode('phone')}><Phone className="h-4 w-4" /> Phone</button>
+                  <button
+                    type="button"
+                    className={`btn ${loginMode === 'qr' ? 'border-accent/60 bg-accent/12 text-accent' : ''}`}
+                    onClick={() => setLoginMode('qr')}
+                  >
+                    <Smartphone className="h-4 w-4" /> {copy.loginByQR}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ${loginMode === 'phone' ? 'border-accent/60 bg-accent/12 text-accent' : ''}`}
+                    onClick={() => setLoginMode('phone')}
+                  >
+                    <Phone className="h-4 w-4" /> {copy.loginByPhone}
+                  </button>
                 </div>
+
                 {loginMode === 'qr' ? (
                   <div className="flex flex-col items-center gap-3 py-4">
                     {telState?.qr_url ? (
-                      <div className="rounded-2xl bg-white p-4"><QRCodeSVG value={telState.qr_url} size={220} level="M" /></div>
+                      <div className="rounded-2xl bg-white p-4">
+                        <QRCodeSVG value={telState.qr_url} size={220} level="M" />
+                      </div>
                     ) : (
-                      <div className="flex h-52 w-52 items-center justify-center rounded-2xl border border-dashed border-white/10 text-xs text-slate-500">QR appears here</div>
+                      <div className="flex h-52 w-52 items-center justify-center rounded-2xl border border-dashed border-line-strong bg-raised/40 px-4 text-center text-xs text-muted">
+                        {copy.qrPlaceholder}
+                      </div>
                     )}
-                    <button className="btn" disabled={busy} onClick={() => void startQR()}><RefreshCw className="h-4 w-4" /> {telState?.qr_url ? 'Refresh QR' : 'Show QR'}</button>
-                    {telState && <Badge tone={telState.step === 'authorized' ? 'mint' : 'cyan'}>{telState.step}</Badge>}
+                    <button type="button" className="btn" disabled={busy} onClick={() => void startQR()}>
+                      <RefreshCw className="h-4 w-4" /> {telState?.qr_url ? copy.qrRefresh : copy.qrShow}
+                    </button>
+                    {telState && (
+                      <Badge tone={telState.step === 'authorized' ? 'mint' : 'cyan'}>
+                        {authStepLabel(telState.step)}
+                      </Badge>
+                    )}
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-3 py-2">
                     {(!telState || telState.step === 'idle') && (
-                      <div className="flex gap-2"><input className="field" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+1 555 000 0000" /><button className="btn" disabled={busy || !phone} onClick={() => void submitPhone()}>{t('next')}</button></div>
+                      <div className="flex gap-2">
+                        <input
+                          className="field"
+                          value={phone}
+                          onChange={(event) => setPhone(event.target.value)}
+                          placeholder={copy.phonePlaceholder}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={busy || !phone}
+                          onClick={() => void submitPhone()}
+                        >
+                          {t('next')}
+                        </button>
+                      </div>
                     )}
                     {telState?.step === 'phone_code' && (
-                      <div className="flex gap-2"><input className="field" value={code} onChange={(event) => setCode(event.target.value)} placeholder={t('code')} /><button className="btn" disabled={busy || !code} onClick={() => void submitCode()}>{t('next')}</button></div>
+                      <div className="flex gap-2">
+                        <input
+                          className="field"
+                          value={code}
+                          onChange={(event) => setCode(event.target.value)}
+                          placeholder={t('code')}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={busy || !code}
+                          onClick={() => void submitCode()}
+                        >
+                          {t('next')}
+                        </button>
+                      </div>
                     )}
                     {telState?.step === 'password_2fa' && (
-                      <div className="flex gap-2"><input className="field" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t('password')} /><button className="btn" disabled={busy || !password} onClick={() => void submitPassword()}>{t('next')}</button></div>
+                      <div className="flex gap-2">
+                        <input
+                          className="field"
+                          type="password"
+                          value={password}
+                          onChange={(event) => setPassword(event.target.value)}
+                          placeholder={t('password')}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={busy || !password}
+                          onClick={() => void submitPassword()}
+                        >
+                          {t('next')}
+                        </button>
+                      </div>
                     )}
-                    {telState && <p className="text-xs text-slate-500">{telState.phone_masked} · {telState.step} {telState.error && `· ${telState.error}`}</p>}
+                    {telState && (
+                      <p className="text-xs text-muted">
+                        {telState.phone_masked} · {authStepLabel(telState.step)}
+                        {telState.error ? ` · ${telState.error}` : ''}
+                      </p>
+                    )}
                   </div>
                 )}
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4">
-                  <button className="btn" disabled={busy} onClick={() => void importChats()}>{t('addMyChats')}</button>
-                  <span className="text-xs text-slate-500">Optional — can also do this later.</span>
-                  <button className="btn-primary ml-auto" onClick={() => setStep(2)}>{t('next')}</button>
+
+                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                  <button type="button" className="btn" disabled={busy} onClick={() => void importChats()}>
+                    {t('addMyChats')}
+                  </button>
+                  <HelpTip text={copy.help.importChats} />
+                  <span className="text-xs text-muted">{copy.importLaterHint}</span>
+                  <div className="ml-auto flex gap-2">
+                    <button type="button" className="btn" onClick={() => setStep(0)}>
+                      {t('back')}
+                    </button>
+                    <button type="button" className="btn-primary" onClick={() => setStep(2)}>
+                      {t('next')}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
 
             {step === 2 && (
-              <div>
-                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Bot className="h-4 w-4 text-violet-300" /> {t('optionalBot')}</h3>
-                <p className="mb-4 text-xs text-slate-500">Owner-only control bot for lead alerts, /status, /pause, /resume and funnel summaries.</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label><span className="label">Bot token</span><input className="field" type="password" value={botToken} onChange={(event) => setBotToken(event.target.value)} placeholder="123456:ABC..." /></label>
-                  <label><span className="label">Owner Telegram ID</span><input className="field" value={ownerID} onChange={(event) => setOwnerID(event.target.value)} placeholder="123456789" /></label>
+              <div className="space-y-4">
+                <div>
+                  <div className="mb-1 flex items-center gap-2">
+                    <Bot className="h-4 w-4 text-violet-300" />
+                    <h3 className="text-sm font-semibold text-ink-text">{t('optionalBot')}</h3>
+                    <HelpTip text={copy.help.ownerBot} />
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted">{copy.botDescription}</p>
                 </div>
-                <div className="mt-3 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm"><span>Auto-read history (anti-ban)</span><Toggle checked={autoRead} onChange={setAutoRead} /></div>
-                <div className="mt-5 flex items-center gap-2">
-                  <button className="btn" onClick={() => setStep(1)}>{t('back')}</button>
-                  <SpinnerButton loading={busy} className="btn-primary ml-auto" onClick={() => void complete()}>{t('finish')}</SpinnerButton>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel label={copy.botTokenLabel} />
+                    <input
+                      className="field"
+                      type="password"
+                      value={botToken}
+                      onChange={(event) => setBotToken(event.target.value)}
+                      placeholder="123456:ABC..."
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel label={copy.ownerIdLabel} />
+                    <input
+                      className="field"
+                      value={ownerID}
+                      onChange={(event) => setOwnerID(event.target.value)}
+                      placeholder="123456789"
+                    />
+                  </div>
+                </div>
+
+                <ToggleRow
+                  label={copy.autoReadLabel}
+                  help={copy.help.autoRead}
+                  checked={autoRead}
+                  onChange={setAutoRead}
+                />
+
+                <div className="flex items-center gap-2 border-t border-line pt-4">
+                  <button type="button" className="btn" onClick={() => setStep(1)}>
+                    {t('back')}
+                  </button>
+                  <SpinnerButton loading={busy} className="btn-primary ml-auto" onClick={() => void complete()}>
+                    {t('finish')}
+                  </SpinnerButton>
                 </div>
               </div>
             )}
@@ -269,9 +562,12 @@ export default function SetupWizard({ initial, onClose, onComplete }: Props) {
 
 function HardwareStat({ icon: Icon, label, value }: { icon: typeof Cpu; label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5">
-      <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-slate-500"><Icon className="h-3 w-3" />{label}</div>
-      <p className="mt-1 truncate text-xs font-medium text-slate-200">{value}</p>
+    <div className="rounded-xl border border-line bg-raised/70 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted">
+        <Icon className="h-3.5 w-3.5 text-accent" />
+        {label}
+      </div>
+      <p className="mt-1 truncate text-xs font-semibold text-ink-text">{value}</p>
     </div>
   );
 }

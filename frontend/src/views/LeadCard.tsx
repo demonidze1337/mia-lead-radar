@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Check, ChevronDown, Copy, ExternalLink, Flag, MessageCircle, Sparkles, UserRound,
 } from 'lucide-react';
 import { api, type Lead, type LeadStatus } from '../api/client';
-import { Badge } from '../components/ui';
+import { Badge, HelpTip, Select } from '../components/ui';
 import { useI18n } from '../i18n';
+import { getUICopy } from '../i18n/copy';
 import { useApp } from '../appContext';
 import {
   buildMessageLink, buildProfileLink, copyAuthorIdentifier, openTelegramTarget,
@@ -19,10 +20,9 @@ const CATEGORY_TONE = {
   trash: 'rose',
 } as const;
 
-const STATUS_OPTIONS: LeadStatus[] = ['new', 'in_progress', 'replied', 'closed', 'false_positive', 'hidden'];
-
 export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: () => void }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const copy = useMemo(() => getUICopy(language), [language]);
   const { settings, navigate } = useApp();
   const [expanded, setExpanded] = useState(false);
   const [icebreakers, setIcebreakers] = useState<string[]>(lead.icebreakers);
@@ -35,6 +35,31 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
 
   const profileLink = buildProfileLink(lead);
   const messageLink = buildMessageLink(lead);
+
+  const statusOptions: { value: LeadStatus; label: string }[] = useMemo(
+    () => [
+      { value: 'new', label: copy.stNew },
+      { value: 'in_progress', label: copy.stInProgress },
+      { value: 'replied', label: copy.stReplied },
+      { value: 'closed', label: copy.stClosed },
+      { value: 'false_positive', label: copy.stFalsePositive },
+      { value: 'hidden', label: copy.stHidden },
+    ],
+    [copy],
+  );
+
+  const categoryLabel = (cat: Lead['category']) => {
+    switch (cat) {
+      case 'clear':
+        return copy.catClear;
+      case 'potential':
+        return copy.catPotential;
+      case 'doubtful':
+        return copy.catDoubtful;
+      default:
+        return copy.catTrash;
+    }
+  };
 
   useEffect(() => {
     if (!copied) return;
@@ -58,7 +83,11 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
 
   const openProfile = async () => {
     if (!profileLink) return;
-    try { await api.leadProfileOpened(lead.id); } catch { /* telemetry is best-effort */ }
+    try {
+      await api.leadProfileOpened(lead.id);
+    } catch {
+      // telemetry is best-effort
+    }
     openTelegramTarget(profileLink);
   };
 
@@ -111,88 +140,188 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
   };
 
   const practice = () => {
-    try { sessionStorage.setItem('mia_roleplay_lead', String(lead.id)); } catch { /* ignore */ }
+    try {
+      sessionStorage.setItem('mia_roleplay_lead', String(lead.id));
+    } catch {
+      // ignore
+    }
     navigate('consultant');
   };
 
   return (
     <motion.article layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="panel overflow-hidden">
-      <button className="w-full p-4 text-left" onClick={() => void expand()}>
-        <div className="flex items-start gap-3">
-          <div className={`mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${
-            lead.score >= 85 ? 'border-mint/30 bg-mint/10 text-mint' : lead.score >= 61 ? 'border-cyan/30 bg-cyan/10 text-cyan' : 'border-amber-300/25 bg-amber-300/10 text-amber-200'
-          }`}>{lead.score}</div>
+      <button type="button" className="w-full p-4 text-left" onClick={() => void expand()}>
+        <div className="flex items-start gap-3.5">
+          <div
+            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-xs font-bold tabular-nums ${
+              lead.score >= 85
+                ? 'border-accent/40 bg-accent/15 text-accent'
+                : lead.score >= 61
+                  ? 'border-sky/40 bg-sky/15 text-sky'
+                  : 'border-amber-400/35 bg-amber-400/12 text-amber-200'
+            }`}
+          >
+            {lead.score}
+          </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
               {!viewed && <Badge tone="mint">{t('new')}</Badge>}
-              <Badge tone={CATEGORY_TONE[lead.category] ?? 'slate'}>{lead.category}</Badge>
-              <span>{lead.chat_title || 'Telegram'}</span>
+              <Badge tone={CATEGORY_TONE[lead.category] ?? 'slate'}>{categoryLabel(lead.category)}</Badge>
+              <span className="truncate font-medium text-slate-300">{lead.chat_title || 'Telegram'}</span>
               <span>·</span>
               <span>{lead.lang.toUpperCase()}</span>
-              {lead.matched_tags?.slice(0, 3).map((tag) => <span key={tag} className="rounded bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-slate-400">{tag}</span>)}
+              {lead.matched_tags?.slice(0, 3).map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md border border-line bg-raised px-1.5 py-0.5 text-[11px] text-slate-300"
+                >
+                  {tag}
+                </span>
+              ))}
             </div>
-            <p className={`mt-2 text-sm leading-relaxed text-slate-200 ${expanded ? '' : 'line-clamp-2'}`}>{lead.text}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-              <span>{lead.author_name || 'Unknown'}</span>
+            <p className={`mt-2 text-sm leading-relaxed text-ink-text ${expanded ? '' : 'line-clamp-2'}`}>
+              {lead.text}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span className="font-medium text-slate-300">{lead.author_name || copy.unknownAuthor}</span>
               {lead.author_username && <span>@{lead.author_username}</span>}
               {lead.reason && <span className="truncate">· {lead.reason}</span>}
             </div>
           </div>
-          <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            className={`mt-1 h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${
+              expanded ? 'rotate-180' : ''
+            }`}
+          />
         </div>
       </button>
 
       {expanded && (
-        <div className="border-t border-white/[0.06] px-4 pb-4 pt-3">
-          {error && <p className="mb-2 text-xs text-rose-300">{error}</p>}
-          <div className="mb-3 flex flex-wrap gap-2">
-            <button className="btn" disabled={!profileLink} onClick={() => void openProfile()}><UserRound className="h-4 w-4" /> {t('openProfile')}</button>
-            <button className="btn" disabled={!messageLink} onClick={() => openTelegramTarget(messageLink)}><ExternalLink className="h-4 w-4" /> {t('openMessage')}</button>
-            <button className="btn" onClick={() => void copyIdentifier()}><Copy className="h-4 w-4" /> {copied ? t('copied') : t('copyId')}</button>
-            {lead.msg_link && <a className="btn" href={lead.msg_link} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4" /> t.me</a>}
+        <div className="space-y-3 border-t border-line bg-bg/40 px-4 pb-4 pt-3.5">
+          {error && (
+            <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              {error}
+            </p>
+          )}
+
+          {/* Navigation buttons */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-primary btn-sm" disabled={!profileLink} onClick={() => void openProfile()}>
+              <UserRound className="h-3.5 w-3.5" /> {t('openProfile')}
+            </button>
+            <button
+              type="button"
+              className="btn-sm"
+              disabled={!messageLink}
+              onClick={() => openTelegramTarget(messageLink)}
+            >
+              <ExternalLink className="h-3.5 w-3.5" /> {t('openMessage')}
+            </button>
+            <button type="button" className="btn-sm" onClick={() => void copyIdentifier()}>
+              <Copy className="h-3.5 w-3.5" /> {copied ? t('copied') : t('copyId')}
+            </button>
+            {lead.msg_link && (
+              <a className="btn-sm" href={lead.msg_link} target="_blank" rel="noreferrer">
+                <MessageCircle className="h-3.5 w-3.5" /> {copy.openInTelegram}
+              </a>
+            )}
+            <HelpTip text={copy.help.leadLinks} />
           </div>
 
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <select className="field max-w-[11rem]" value={lead.status} onChange={(event) => void changeStatus(event.target.value as LeadStatus)} disabled={busy}>
-              {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status.replace('_', ' ')}</option>)}
-            </select>
-            <label className="flex items-center gap-2 text-xs text-slate-400">
-              <input type="checkbox" checked={learnStops} onChange={(event) => setLearnStops(event.target.checked)} />
-              {t('learnedStopWords')}
+          {/* Workflow controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              compact
+              className="w-40"
+              value={lead.status}
+              onChange={(event) => void changeStatus(event.target.value as LeadStatus)}
+              disabled={busy}
+            >
+              {statusOptions.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
+            <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-line bg-raised px-2.5 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={learnStops}
+                onChange={(event) => setLearnStops(event.target.checked)}
+              />
+              <span>{copy.learnStopCheckbox}</span>
             </label>
-            <button className="btn-danger" disabled={busy} onClick={() => void markFalsePositive()}><Flag className="h-4 w-4" /> {t('falsePositive')}</button>
-            <button className="btn" onClick={practice}><Sparkles className="h-4 w-4" /> {t('practice')}</button>
+            <button
+              type="button"
+              className="btn-danger btn-sm"
+              disabled={busy}
+              onClick={() => void markFalsePositive()}
+            >
+              <Flag className="h-3.5 w-3.5" /> {t('falsePositive')}
+            </button>
+            <HelpTip text={copy.help.leadFalsePositive} />
+            <button type="button" className="btn-sm ml-auto" onClick={practice}>
+              <Sparkles className="h-3.5 w-3.5 text-accent" /> {t('practice')}
+            </button>
+            <HelpTip text={copy.help.leadRoleplay} />
           </div>
 
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-slate-300">{t('icebreaker')}</span>
-              <select className="rounded-lg border border-white/10 bg-ink/80 px-2 py-1 text-xs text-slate-300" value={icebreakerStyle} onChange={(event) => setIcebreakerStyle(event.target.value)}>
-                <option value="consultative">consultative</option>
-                <option value="direct">direct</option>
-                <option value="question">question</option>
-              </select>
-              <button className="btn ml-auto h-8" disabled={busy} onClick={() => void generateIcebreaker()}>
-                {busy ? <span className="h-3 w-3 animate-pulse rounded-full bg-mint" /> : <Sparkles className="h-3.5 w-3.5" />} {t('regenerate')}
+          {/* Icebreaker */}
+          <div className="rounded-xl border border-line bg-surface p-3.5">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-ink-text">{t('icebreaker')}</span>
+              <HelpTip text={copy.help.leadIcebreaker} />
+              <Select
+                compact
+                className="w-36"
+                value={icebreakerStyle}
+                onChange={(event) => setIcebreakerStyle(event.target.value)}
+              >
+                <option value="consultative">{copy.iceStyleConsultative}</option>
+                <option value="direct">{copy.iceStyleDirect}</option>
+                <option value="question">{copy.iceStyleQuestion}</option>
+              </Select>
+              <button
+                type="button"
+                className="btn-sm ml-auto"
+                disabled={busy}
+                onClick={() => void generateIcebreaker()}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-accent" /> {t('regenerate')}
               </button>
             </div>
-            {icebreakers.length === 0 ? <p className="text-xs text-slate-500">{t('noData')}</p> : (
+            {icebreakers.length === 0 ? (
+              <p className="text-xs text-muted">{t('noData')}</p>
+            ) : (
               <div className="space-y-2">
                 {icebreakers.map((draft, index) => (
-                  <div key={`${index}-${draft.slice(0, 12)}`} className="group flex items-start gap-2 rounded-lg bg-white/[0.03] p-2">
-                    <p className="flex-1 text-xs leading-relaxed text-slate-300">{draft}</p>
-                    <button className="btn h-7 w-7 p-0 opacity-70" onClick={() => void navigator.clipboard?.writeText(draft)} title={t('copyId')}>
-                      <Copy className="h-3 w-3" />
+                  <div
+                    key={`${index}-${draft.slice(0, 12)}`}
+                    className="flex items-start gap-2 rounded-lg border border-line bg-raised/70 p-2.5"
+                  >
+                    <p className="flex-1 text-xs leading-relaxed text-slate-200">{draft}</p>
+                    <button
+                      type="button"
+                      className="btn-sm h-7 w-7 p-0"
+                      onClick={() => void navigator.clipboard?.writeText(draft)}
+                      title={copy.copyDraft}
+                      aria-label={copy.copyDraft}
+                    >
+                      <Copy className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
             )}
           </div>
-          {viewed && <p className="mt-2 flex items-center gap-1 text-[10px] text-mint/70"><Check className="h-3 w-3" /> {t('viewed')}</p>}
+
+          {viewed && (
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-accent/80">
+              <Check className="h-3.5 w-3.5" /> {t('viewed')}
+            </p>
+          )}
         </div>
       )}
     </motion.article>
   );
 }
-
