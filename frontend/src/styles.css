@@ -18,31 +18,26 @@ body,
 
 body {
   margin: 0;
-  background-color: #080c12;
-  background-image:
-    radial-gradient(52rem 28rem at 12% -6%, rgba(45, 212, 191, 0.08), transparent 65%),
-    radial-gradient(46rem 24rem at 92% -4%, rgba(56, 189, 248, 0.07), transparent 62%);
-  background-attachment: fixed;
-  color: #edf3fa;
-  font-feature-settings: 'cv02', 'cv03', 'cv04';
+  background-color: #0b0d10;
+  color: #f2f4f7;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 :focus-visible {
-  outline: 2px solid #2dd4bf;
+  outline: 2px solid #ff7a2f;
   outline-offset: 2px;
 }
 
 ::selection {
-  background: rgba(45, 212, 191, 0.28);
-  color: #edf3fa;
+  background-color: #ff7a2f;
+  color: #160a03;
 }
 
 input[type='checkbox'],
 input[type='radio'],
 input[type='range'] {
-  accent-color: #2dd4bf;
+  accent-color: #ff7a2f;
 }
 
 select.custom-select {
@@ -58,7 +53,7 @@ select.custom-select::-ms-expand {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 156, 181, 0.28) transparent;
+  scrollbar-color: #2a3038 transparent;
 }
 
 *::-webkit-scrollbar {
@@ -68,16 +63,16 @@ select.custom-select::-ms-expand {
 
 *::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(139, 156, 181, 0.25);
+  background: #2a3038;
 }
 
 @layer components {
   .panel {
-    @apply min-w-0 rounded-2xl border border-line bg-surface shadow-glow;
+    @apply min-w-0 rounded-xl border border-line bg-surface;
   }
 
   .field {
-    @apply h-10 w-full min-w-0 rounded-lg border border-line bg-raised px-3 text-sm text-ink-text outline-none transition-colors duration-150 placeholder:text-muted/65 hover:border-line-strong focus:border-accent;
+    @apply h-10 w-full min-w-0 rounded-lg border border-line bg-raised px-3 text-sm text-ink-text outline-none transition-colors duration-150 placeholder:text-muted/70 hover:border-line-strong focus:border-accent;
   }
 
   textarea.field {
@@ -85,31 +80,35 @@ select.custom-select::-ms-expand {
   }
 
   .btn {
-    @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-raised px-3.5 text-sm font-semibold text-ink-text transition-colors duration-150 hover:border-line-strong hover:bg-[#1a283d] disabled:cursor-not-allowed disabled:opacity-45;
+    @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line bg-raised px-4 text-sm font-semibold text-ink-text transition-colors duration-150 hover:border-muted hover:bg-[#232831] disabled:cursor-not-allowed disabled:opacity-45;
   }
 
   .btn-sm {
-    @apply btn h-8 px-2.5 text-xs;
+    @apply btn h-8 px-3 text-xs;
+  }
+
+  .btn-lg {
+    @apply btn h-12 px-6 text-base;
   }
 
   .btn-primary {
-    @apply btn border-accent/60 bg-accent text-accent-ink hover:bg-[#5eead4] hover:border-accent;
+    @apply btn border-accent bg-accent text-accent-ink hover:border-[#ff9152] hover:bg-[#ff9152];
   }
 
   .btn-ghost {
-    @apply btn border-transparent bg-transparent text-muted hover:border-line hover:bg-raised hover:text-ink-text;
+    @apply btn border-transparent bg-transparent text-muted hover:border-transparent hover:bg-raised hover:text-ink-text;
   }
 
   .btn-danger {
-    @apply btn border-rose-500/40 bg-rose-500/10 text-rose-200 hover:border-rose-400/60 hover:bg-rose-500/20;
+    @apply btn border-live/50 bg-transparent text-live hover:border-live hover:bg-live/10;
   }
 
   .pill {
-    @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-1 text-xs font-medium text-muted;
+    @apply inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 py-1 text-xs font-medium text-muted;
   }
 
   .label {
-    @apply mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted;
+    @apply mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted;
   }
 
   .skeleton {
@@ -118,11 +117,7 @@ select.custom-select::-ms-expand {
 }
 
 .mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-}
-
-.safe-bottom {
-  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -36,7 +36,7 @@ export function CardHeader({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           {icon && <span className="shrink-0">{icon}</span>}
-          <h3 className="text-[15px] font-semibold tracking-tight text-ink-text">{title}</h3>
+          <h3 className="text-base font-bold tracking-tight text-ink-text">{title}</h3>
           {help && <HelpTip title={helpTitle} text={help} />}
         </div>
         {subtitle && <p className="mt-1 text-xs leading-relaxed text-muted">{subtitle}</p>}
@@ -63,12 +63,14 @@ export function SectionTitle({
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">
+          <p className="mb-1 text-xs font-bold uppercase tracking-[0.14em] text-accent">
             {eyebrow}
           </p>
         )}
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold tracking-tight text-ink-text">{title}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink-text sm:text-3xl">
+            {title}
+          </h1>
           {help && <HelpTip text={help} />}
         </div>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
@@ -88,11 +90,11 @@ export function Badge({
   className?: string;
 }) {
   const tones = {
-    mint: 'border-emerald-400/35 bg-emerald-400/12 text-emerald-300',
-    cyan: 'border-sky-400/35 bg-sky-400/12 text-sky-300',
-    amber: 'border-amber-400/35 bg-amber-400/12 text-amber-200',
-    rose: 'border-rose-400/35 bg-rose-400/12 text-rose-200',
-    violet: 'border-violet-400/35 bg-violet-400/12 text-violet-200',
+    mint: 'border-success/35 bg-success/12 text-success',
+    cyan: 'border-sky/35 bg-sky/12 text-sky',
+    amber: 'border-warn/35 bg-warn/12 text-warn',
+    rose: 'border-live/40 bg-live/12 text-live',
+    violet: 'border-violet-400/35 bg-violet-400/12 text-violet-300',
     slate: 'border-line bg-raised text-muted',
   };
   return (
@@ -104,10 +106,6 @@ export function Badge({
   );
 }
 
-/**
- * Interactive "?" tooltip that works cleanly on both Desktop hover/click and
- * Mobile/Telegram Mini App tap, auto-aligning horizontally to avoid clipping.
- */
 export function HelpTip({
   text,
   title,
@@ -172,7 +170,7 @@ export function HelpTip({
           event.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line bg-raised text-muted transition-colors duration-150 hover:border-accent/60 hover:text-accent focus-visible:border-accent focus-visible:text-accent"
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-line bg-raised text-muted transition-colors duration-150 hover:border-accent hover:text-accent"
       >
         <HelpCircle className="h-3.5 w-3.5" />
       </button>
@@ -182,10 +180,10 @@ export function HelpTip({
           id={tipId}
           role="tooltip"
           onClick={(event) => event.stopPropagation()}
-          className={`absolute bottom-full z-50 mb-2 w-64 max-w-[82vw] rounded-xl border border-line-strong bg-[#131d2c] p-3 text-left text-xs font-normal leading-relaxed text-ink-text shadow-popover ${posClass}`}
+          className={`absolute bottom-full z-50 mb-2 w-64 max-w-[82vw] rounded-xl border border-line-strong bg-raised p-3 text-left text-xs font-normal leading-relaxed text-ink-text shadow-popover ${posClass}`}
         >
-          {title && <span className="mb-1 block font-semibold text-accent">{title}</span>}
-          <span className="block text-slate-200">{text}</span>
+          {title && <span className="mb-1 block font-bold text-accent">{title}</span>}
+          <span className="block text-ink-text/90">{text}</span>
         </span>
       )}
     </span>
@@ -207,7 +205,7 @@ export function FieldLabel({
 }) {
   return (
     <div className={`mb-1.5 flex items-center justify-between gap-2 ${className}`}>
-      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-text/85">
         <span>{label}</span>
         {help && <HelpTip title={helpTitle} text={help} />}
       </span>
@@ -226,7 +224,7 @@ export function Select({ compact = false, className = '', children, ...rest }: S
       <select
         {...rest}
         className={`custom-select w-full min-w-0 appearance-none rounded-lg border border-line bg-raised text-ink-text outline-none transition-colors duration-150 hover:border-line-strong focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${
-          compact ? 'h-8 pl-2.5 pr-8 text-xs' : 'h-10 pl-3 pr-9 text-sm'
+          compact ? 'h-8 pl-2.5 pr-8 text-xs font-medium' : 'h-10 pl-3 pr-9 text-sm'
         }`}
       >
         {children}
@@ -261,12 +259,12 @@ export function Toggle({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
-        checked ? 'border-accent/70 bg-accent/25' : 'border-line-strong bg-raised'
+        checked ? 'border-accent bg-accent/25' : 'border-line-strong bg-raised'
       }`}
     >
       <span
-        className={`pointer-events-none absolute left-0 top-[2px] h-[18px] w-[18px] rounded-full shadow-sm transition-transform duration-150 ${
-          checked ? 'bg-accent' : 'bg-slate-300'
+        className={`pointer-events-none absolute left-0 top-[2px] h-[18px] w-[18px] rounded-full transition-transform duration-150 ${
+          checked ? 'bg-accent' : 'bg-muted'
         }`}
         style={{ transform: checked ? 'translateX(22px)' : 'translateX(2px)' }}
       />
@@ -288,7 +286,7 @@ export function ToggleRow({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-raised/55 px-3.5 py-2.5">
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-raised/70 px-3.5 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-sm font-medium text-ink-text">
           <span>{label}</span>
@@ -343,7 +341,7 @@ export function EmptyState({
       <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-raised text-muted">
         <Inbox className="h-5 w-5" />
       </div>
-      <p className="text-sm font-medium text-slate-300">{text}</p>
+      <p className="text-sm font-semibold text-ink-text">{text}</p>
       {hint && <p className="max-w-sm text-xs leading-relaxed text-muted">{hint}</p>}
       {action && <div className="mt-1">{action}</div>}
     </div>
@@ -353,8 +351,8 @@ export function EmptyState({
 export function ErrorState({ error, onRetry }: { error: string; onRetry?: () => void }) {
   const { t } = useI18n();
   return (
-    <div className="panel flex flex-col items-center justify-center gap-3 px-4 py-10 text-center text-sm text-rose-200">
-      <AlertCircle className="h-7 w-7 text-rose-400" />
+    <div className="panel flex flex-col items-center justify-center gap-3 px-4 py-10 text-center text-sm text-live">
+      <AlertCircle className="h-7 w-7 text-live" />
       <span className="max-w-md break-words">{error}</span>
       {onRetry && (
         <button className="btn" onClick={onRetry}>
@@ -380,18 +378,18 @@ export function Modal({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 sm:items-center sm:p-6"
       onClick={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, y: 18 }}
+        initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.16 }}
+        transition={{ duration: 0.14 }}
         className="panel max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-b-none p-5 sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-ink-text">{title}</h2>
+          <h2 className="text-lg font-bold text-ink-text">{title}</h2>
           <button className="btn h-8 w-8 p-0" onClick={onClose} aria-label={t('cancel')}>
             <X className="h-4 w-4" />
           </button>
@@ -416,21 +414,21 @@ export function Stat({
   tone?: 'mint' | 'cyan' | 'amber' | 'rose';
 }) {
   const colors = {
-    mint: 'text-accent',
-    cyan: 'text-sky',
-    amber: 'text-amber-300',
-    rose: 'text-rose-300',
+    mint: 'text-ink-text',
+    cyan: 'text-accent',
+    amber: 'text-warn',
+    rose: 'text-live',
   };
   return (
-    <div className="panel p-4">
+    <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-1.5">
-        <p className="truncate text-xs font-semibold text-muted">{label}</p>
+        <p className="truncate text-xs font-medium text-muted">{label}</p>
         {help && <HelpTip text={help} />}
       </div>
-      <p className={`mt-2 text-2xl font-bold tabular-nums tracking-tight ${colors[tone]}`}>
+      <p className={`mt-1 font-mono text-2xl font-bold tabular-nums tracking-tight ${colors[tone]}`}>
         {value}
       </p>
-      {hint && <p className="mt-1 truncate text-xs text-muted">{hint}</p>}
+      {hint && <p className="truncate text-xs text-muted">{hint}</p>}
     </div>
   );
 }

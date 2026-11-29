@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import WebApp from '@twa-dev/sdk';
 import { motion } from 'framer-motion';
-import {
-  BarChart3, KeyRound, LayoutDashboard, LogOut, Menu, MessageSquare, Radar, Radio,
-  Settings, Sparkles, UserRound, Wand2, X,
-} from 'lucide-react';
+import { KeyRound, LogOut, Menu, Radar, Wand2, X } from 'lucide-react';
 import { api, ApiError, type SetupStatus } from './api/client';
 import { AppContext, type AppContextValue, type ViewKey } from './appContext';
 import { isTelegramMiniApp } from './utils/telegramLinks';
 import { LANGUAGES, useI18n, type Language } from './i18n';
-import { getUICopy } from './i18n/copy';
 import { Loading, Select } from './components/ui';
 import DashboardView from './views/DashboardView';
 import LeadsView from './views/LeadsView';
@@ -23,22 +19,20 @@ import SetupWizard from './views/SetupWizard';
 
 const NAV: {
   key: ViewKey;
-  icon: typeof LayoutDashboard;
   labelKey: 'dashboard' | 'leads' | 'radar' | 'terminal' | 'consultant' | 'chats' | 'analytics' | 'settings';
 }[] = [
-  { key: 'dashboard', icon: LayoutDashboard, labelKey: 'dashboard' },
-  { key: 'leads', icon: MessageSquare, labelKey: 'leads' },
-  { key: 'radar', icon: Radar, labelKey: 'radar' },
-  { key: 'terminal', icon: Radio, labelKey: 'terminal' },
-  { key: 'consultant', icon: Sparkles, labelKey: 'consultant' },
-  { key: 'chats', icon: UserRound, labelKey: 'chats' },
-  { key: 'analytics', icon: BarChart3, labelKey: 'analytics' },
-  { key: 'settings', icon: Settings, labelKey: 'settings' },
+  { key: 'dashboard', labelKey: 'dashboard' },
+  { key: 'leads', labelKey: 'leads' },
+  { key: 'radar', labelKey: 'radar' },
+  { key: 'terminal', labelKey: 'terminal' },
+  { key: 'consultant', labelKey: 'consultant' },
+  { key: 'chats', labelKey: 'chats' },
+  { key: 'analytics', labelKey: 'analytics' },
+  { key: 'settings', labelKey: 'settings' },
 ];
 
 export default function App() {
-  const { t, language } = useI18n();
-  const copy = useMemo(() => getUICopy(language), [language]);
+  const { t } = useI18n();
   const [phase, setPhase] = useState<'loading' | 'login' | 'app'>('loading');
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [view, setView] = useState<ViewKey>('dashboard');
@@ -86,12 +80,26 @@ export default function App() {
       if (isTelegramMiniApp()) {
         WebApp.ready();
         WebApp.expand();
-        WebApp.setHeaderColor('#080c12');
+        WebApp.setHeaderColor('#0B0D10');
       }
     } catch {
       // Browser mode.
     }
   }, []);
+
+  useEffect(() => {
+    setMenuOpen(false);
+    window.scrollTo(0, 0);
+  }, [view]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   const submitLocal = async () => {
     setLoginBusy(true);
@@ -157,15 +165,15 @@ export default function App() {
           className="panel w-full max-w-md p-6"
         >
           <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/15">
-              <Radar className="h-6 w-6 text-accent" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-ink">
+              <Radar className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-lg font-bold tracking-tight text-ink-text">{t('appName')}</h1>
+              <h1 className="text-lg font-extrabold tracking-tight text-ink-text">{t('appName')}</h1>
               <p className="text-xs text-muted">{t('tagline')}</p>
             </div>
           </div>
-          <h2 className="mb-1 text-base font-semibold text-ink-text">{t('localAccess')}</h2>
+          <h2 className="mb-1 text-base font-bold text-ink-text">{t('localAccess')}</h2>
           <p className="mb-4 text-sm text-muted">{t('accessCode')}</p>
           <div className="space-y-3">
             <input
@@ -183,7 +191,7 @@ export default function App() {
               <KeyRound className="h-4 w-4" /> {t('signIn')}
             </button>
             {loginError && (
-              <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              <p className="rounded-lg border border-live/40 bg-live/10 px-3 py-2 text-xs text-live">
                 {loginError}
               </p>
             )}
@@ -204,172 +212,115 @@ export default function App() {
     );
   }
 
-  const active = NAV.find((item) => item.key === view) ?? NAV[0];
   const View = viewComponent(view);
 
   return (
     <AppContext.Provider value={context}>
-      <div className="flex min-h-screen">
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-surface p-4 lg:flex">
-          <Brand badge={copy.selfHostedBadge} />
-          <nav className="mt-6 space-y-1">
-            {NAV.map((item) => {
-              const isActive = view === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setView(item.key)}
-                  className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors duration-150 ${
-                    isActive
-                      ? 'border border-accent/30 bg-accent/12 text-accent'
-                      : 'border border-transparent text-muted hover:bg-raised hover:text-ink-text'
-                  }`}
-                >
-                  <item.icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{t(item.labelKey)}</span>
-                </button>
-              );
-            })}
-          </nav>
-          <div className="mt-auto space-y-2 border-t border-line pt-4">
-            <button type="button" className="btn w-full justify-start" onClick={() => setSetupOpen(true)}>
-              <Wand2 className="h-4 w-4 shrink-0 text-accent" />
-              <span className="truncate">{t('openSetup')}</span>
+      <div className="flex min-h-screen flex-col">
+        <header className="sticky top-0 z-30 border-b border-line bg-bg">
+          <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
+            <button
+              type="button"
+              className="btn-ghost -ml-2 h-9 w-9 p-0 xl:hidden"
+              onClick={() => setMenuOpen((open) => !open)}
+              aria-label={t('menu')}
+              aria-expanded={menuOpen}
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <button type="button" className="btn-ghost w-full justify-start" onClick={() => void logout()}>
-              <LogOut className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('logout')}</span>
+
+            <button
+              type="button"
+              onClick={() => setView('dashboard')}
+              className="flex shrink-0 items-center gap-2.5 rounded-lg text-left"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-ink">
+                <Radar className="h-4 w-4" />
+              </span>
+              <span className="hidden text-base font-extrabold tracking-tight text-ink-text sm:inline">
+                {t('appName')}
+              </span>
             </button>
-          </div>
-        </aside>
 
-        <main className="min-w-0 flex-1">
-          <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-line bg-bg/92 px-4 backdrop-blur-md lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                className="btn h-9 w-9 p-0 lg:hidden"
-                onClick={() => setMenuOpen(true)}
-                aria-label={t('menu')}
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <div className="lg:hidden">
-                <Brand compact badge={copy.selfHostedBadge} />
-              </div>
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold text-ink-text">{t(active.labelKey)}</h2>
-                <p className="hidden truncate text-xs text-muted sm:block">{t('tagline')}</p>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <LanguagePicker compact />
-              <button
-                type="button"
-                className="btn h-9 w-9 p-0 lg:hidden"
-                onClick={() => setSetupOpen(true)}
-                aria-label={t('openSetup')}
-                title={t('openSetup')}
-              >
-                <Wand2 className="h-4 w-4 text-accent" />
-              </button>
-            </div>
-          </header>
-
-          <div className="mx-auto w-full max-w-[1440px] px-4 py-6 pb-28 lg:px-8 lg:pb-12">
-            <View />
-          </div>
-
-          <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-2 pt-1.5 backdrop-blur-md lg:hidden">
-            <div className="grid grid-cols-5 gap-1">
-              {NAV.slice(0, 5).map((item) => {
+            <nav aria-label="Main" className="ml-2 hidden items-center gap-1 xl:flex">
+              {NAV.map((item) => {
                 const isActive = view === item.key;
                 return (
                   <button
                     key={item.key}
                     type="button"
                     onClick={() => setView(item.key)}
-                    className={`flex flex-col items-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors duration-150 ${
-                      isActive ? 'bg-accent/10 text-accent' : 'text-muted'
+                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors duration-150 ${
+                      isActive ? 'bg-raised text-ink-text' : 'text-muted hover:text-ink-text'
                     }`}
                   >
-                    <item.icon className="h-4 w-4" />
-                    <span className="max-w-full truncate px-1">{t(item.labelKey)}</span>
+                    {t(item.labelKey)}
                   </button>
                 );
               })}
+            </nav>
+
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                className={setup?.setup_completed ? 'btn-sm hidden sm:inline-flex' : 'btn-primary btn-sm hidden sm:inline-flex'}
+                onClick={() => setSetupOpen(true)}
+              >
+                <Wand2 className="h-3.5 w-3.5" /> {t('setup')}
+              </button>
+              <LanguagePicker compact />
+              <button
+                type="button"
+                className="btn-ghost h-8 w-8 p-0"
+                onClick={() => void logout()}
+                aria-label={t('logout')}
+                title={t('logout')}
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
             </div>
-          </nav>
+          </div>
+
+          {menuOpen && (
+            <nav aria-label="Mobile" className="border-t border-line bg-surface px-4 pb-4 pt-2 xl:hidden">
+              <ul className="flex flex-col gap-1">
+                {NAV.map((item) => {
+                  const isActive = view === item.key;
+                  return (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        onClick={() => setView(item.key)}
+                        className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                          isActive ? 'bg-raised text-ink-text' : 'text-muted hover:bg-raised/60 hover:text-ink-text'
+                        }`}
+                      >
+                        {t(item.labelKey)}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-3 flex gap-2 border-t border-line pt-3">
+                <button
+                  type="button"
+                  className="btn-primary flex-1"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setSetupOpen(true);
+                  }}
+                >
+                  <Wand2 className="h-4 w-4" /> {t('openSetup')}
+                </button>
+              </div>
+            </nav>
+          )}
+        </header>
+
+        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <View />
         </main>
       </div>
-
-      {menuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-          <motion.aside
-            initial={{ x: -300 }}
-            animate={{ x: 0 }}
-            transition={{ duration: 0.16 }}
-            className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-line bg-surface p-4 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <Brand badge={copy.selfHostedBadge} />
-              <button
-                type="button"
-                className="btn h-8 w-8 p-0"
-                onClick={() => setMenuOpen(false)}
-                aria-label={t('cancel')}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <nav className="mt-5 space-y-1">
-              {NAV.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    setView(item.key);
-                    setMenuOpen(false);
-                  }}
-                  className={`flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors duration-150 ${
-                    view === item.key
-                      ? 'border border-accent/30 bg-accent/12 text-accent'
-                      : 'border border-transparent text-muted hover:bg-raised hover:text-ink-text'
-                  }`}
-                >
-                  <item.icon className="h-4 w-4 shrink-0" />
-                  <span className="truncate">{t(item.labelKey)}</span>
-                </button>
-              ))}
-            </nav>
-            <div className="mt-auto space-y-2 border-t border-line pt-4">
-              <button
-                type="button"
-                className="btn w-full justify-start"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setSetupOpen(true);
-                }}
-              >
-                <Wand2 className="h-4 w-4 text-accent" /> {t('openSetup')}
-              </button>
-              <button
-                type="button"
-                className="btn-ghost w-full justify-start"
-                onClick={() => {
-                  setMenuOpen(false);
-                  void logout();
-                }}
-              >
-                <LogOut className="h-4 w-4" /> {t('logout')}
-              </button>
-            </div>
-          </motion.aside>
-        </div>
-      )}
 
       {setupOpen && setup && (
         <SetupWizard
@@ -386,23 +337,6 @@ export default function App() {
   );
 }
 
-function Brand({ compact = false, badge }: { compact?: boolean; badge: string }) {
-  const { t } = useI18n();
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/12">
-        <Radar className="h-5 w-5 text-accent" />
-      </div>
-      {!compact && (
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold tracking-tight text-ink-text">{t('appName')}</p>
-          <p className="truncate text-[11px] font-medium text-muted">{badge}</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function LanguagePicker({ compact = false, className = '' }: { compact?: boolean; className?: string }) {
   const { t, language, setLanguage } = useI18n();
   return (
@@ -411,7 +345,7 @@ function LanguagePicker({ compact = false, className = '' }: { compact?: boolean
       <Select
         compact={compact}
         aria-label={t('language')}
-        className={compact ? 'w-32' : 'w-full'}
+        className={compact ? 'w-28' : 'w-full'}
         value={language}
         onChange={(event) => setLanguage(event.target.value as Language)}
       >
