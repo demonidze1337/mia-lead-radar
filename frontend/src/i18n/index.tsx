@@ -149,7 +149,7 @@ const en = {
 };
 
 export type MessageKey = keyof typeof en;
-type Dictionary = Partial<Record<MessageKey, string>>;
+type Dictionary = Record<MessageKey, string>;
 
 const translations: Record<Language, Dictionary> = {
   en,
@@ -184,6 +184,15 @@ const translations: Record<Language, Dictionary> = {
     sound: 'Звуковые уведомления', haptics: 'Тактильный отклик', noiseThreshold: 'Порог шума %',
     webhookUrl: 'Webhook URL', ownerBot: 'Бот владельца', openSetup: 'Мастер настройки',
     logout: 'Выйти', saved: 'Сохранено', noData: 'Нет данных',
+    apiKey: 'API-ключ', fastModel: 'Быстрая модель', smartModel: 'Умная модель', visionModel: 'Vision-модель',
+    dashboardSubtitle: 'Ваш радар с первого взгляда', setupSubtitle: 'Три коротких шага до первых лидов',
+    leadsSubtitle: 'Сообщения с покупательским спросом по качеству',
+    radarSubtitle: 'Опишите оффер и настройте сигналы',
+    terminalSubtitle: 'События со всех этапов пайплайна',
+    consultantSubtitle: 'Аудит, ролевые игры и улучшение радара',
+    chatsSubtitle: 'Контроль чатов и здоровья аккаунтов',
+    analyticsSubtitle: 'Где внимание превращается в диалоги',
+    settingsSubtitle: 'Настройки, модели и уведомления', menu: 'Меню',
   },
   uk: {
     dashboard: 'Огляд', leads: 'Ліди', radar: 'Радар', terminal: 'Термінал', consultant: 'AI Консультант',
@@ -214,6 +223,19 @@ const translations: Record<Language, Dictionary> = {
     unthrottle: 'Зняти тротлінг', uiLanguage: 'Мова інтерфейсу', sound: 'Звукові сповіщення',
     haptics: 'Тактильний відгук', noiseThreshold: 'Поріг шуму %', webhookUrl: 'Webhook URL',
     ownerBot: 'Бот власника', openSetup: 'Майстер налаштування', logout: 'Вийти', saved: 'Збережено',
+    appName: 'MIA Lead Radar', tagline: 'Багатомовний радар попиту покупців у Telegram',
+    login: 'Увійти', localAccess: 'Локальний доступ до панелі', accessCode: 'Код доступу',
+    signIn: 'Увійти', optionalBot: 'Бот власника (необов’язково)', apiKey: 'API-ключ',
+    fastModel: 'Швидка модель', smartModel: 'Розумна модель', visionModel: 'Vision-модель',
+    noData: 'Немає даних', dashboardSubtitle: 'Ваш радар одним поглядом',
+    setupSubtitle: 'Три короткі кроки до перших лідів',
+    leadsSubtitle: 'Повідомлення з попитом покупців за якістю',
+    radarSubtitle: 'Опишіть пропозицію та налаштуйте сигнали',
+    terminalSubtitle: 'Події з усіх етапів конвеєра',
+    consultantSubtitle: 'Аудит, рольові ігри та покращення радара',
+    chatsSubtitle: 'Контроль чатів і стану акаунтів',
+    analyticsSubtitle: 'Де увага перетворюється на діалоги',
+    settingsSubtitle: 'Налаштування, моделі та сповіщення', menu: 'Меню',
   },
   es: {
     dashboard: 'Panel', leads: 'Leads', radar: 'Radar', terminal: 'Terminal', consultant: 'Consultor IA',
@@ -243,6 +265,19 @@ const translations: Record<Language, Dictionary> = {
     throttle: 'Limitar', unthrottle: 'Quitar límite', uiLanguage: 'Idioma de interfaz', sound: 'Sonido',
     haptics: 'Vibración', noiseThreshold: 'Umbral de ruido %', webhookUrl: 'URL de webhook',
     ownerBot: 'Bot del propietario', openSetup: 'Abrir configuración', logout: 'Salir', saved: 'Guardado',
+    appName: 'MIA Lead Radar', tagline: 'Radar multilingüe de intención de compra para Telegram',
+    login: 'Iniciar sesión', localAccess: 'Acceso local al panel', accessCode: 'Código de acceso',
+    signIn: 'Entrar', optionalBot: 'Bot del propietario (opcional)', apiKey: 'Clave API',
+    fastModel: 'Modelo rápido', smartModel: 'Modelo inteligente', visionModel: 'Modelo de visión',
+    noData: 'Sin datos', dashboardSubtitle: 'Tu radar de un vistazo',
+    setupSubtitle: 'Tres pasos cortos hasta tus primeros leads',
+    leadsSubtitle: 'Mensajes de intención de compra por calidad',
+    radarSubtitle: 'Describe tu oferta y ajusta las señales',
+    terminalSubtitle: 'Eventos en vivo de cada etapa del pipeline',
+    consultantSubtitle: 'Audita, practica y mejora tu radar',
+    chatsSubtitle: 'Controla la pertenencia y la salud de las cuentas',
+    analyticsSubtitle: 'Mira dónde la atención se vuelve conversación',
+    settingsSubtitle: 'Controles, modelos y notificaciones', menu: 'Menú',
   },
   de: {
     dashboard: 'Übersicht', leads: 'Leads', radar: 'Radar', terminal: 'Terminal', consultant: 'KI-Berater',
@@ -272,6 +307,19 @@ const translations: Record<Language, Dictionary> = {
     unthrottle: 'Drosselung aufheben', uiLanguage: 'Sprache', sound: 'Töne', haptics: 'Haptik',
     noiseThreshold: 'Rauschschwelle %', webhookUrl: 'Webhook-URL', ownerBot: 'Besitzer-Bot',
     openSetup: 'Einrichtung öffnen', logout: 'Abmelden', saved: 'Gespeichert',
+    appName: 'MIA Lead Radar', tagline: 'Mehrsprachiges Radar für Kaufsignale in Telegram',
+    login: 'Anmelden', localAccess: 'Lokaler Dashboard-Zugang', accessCode: 'Zugangscode',
+    signIn: 'Anmelden', optionalBot: 'Optionaler Besitzer-Bot', apiKey: 'API-Schlüssel',
+    fastModel: 'Schnelles Modell', smartModel: 'Intelligentes Modell', visionModel: 'Vision-Modell',
+    noData: 'Keine Daten', dashboardSubtitle: 'Dein Radar auf einen Blick',
+    setupSubtitle: 'Drei kurze Schritte bis zu den ersten Leads',
+    leadsSubtitle: 'Kaufabsicht-Nachrichten nach Qualität sortiert',
+    radarSubtitle: 'Beschreibe dein Angebot und justiere die Signale',
+    terminalSubtitle: 'Live-Ereignisse aus jeder Pipeline-Stufe',
+    consultantSubtitle: 'Audit, Rollenspiel und Radar-Verbesserung',
+    chatsSubtitle: 'Mitgliedschaften und Account-Zustand überwachen',
+    analyticsSubtitle: 'Sieh, wo Aufmerksamkeit zu Gesprächen wird',
+    settingsSubtitle: 'Laufzeit, Modelle und Benachrichtigungen', menu: 'Menü',
   },
   fr: {
     dashboard: 'Tableau', leads: 'Leads', radar: 'Radar', terminal: 'Terminal', consultant: 'Conseiller IA',
@@ -302,6 +350,19 @@ const translations: Record<Language, Dictionary> = {
     haptics: 'Haptique', noiseThreshold: 'Seuil de bruit %', webhookUrl: 'URL webhook',
     ownerBot: 'Bot propriétaire', openSetup: 'Ouvrir la configuration', logout: 'Déconnexion',
     saved: 'Enregistré',
+    appName: 'MIA Lead Radar', tagline: 'Radar multilingue d’intention d’achat pour Telegram',
+    login: 'Connexion', localAccess: 'Accès local au tableau de bord', accessCode: 'Code d’accès',
+    signIn: 'Se connecter', optionalBot: 'Bot propriétaire (facultatif)', apiKey: 'Clé API',
+    fastModel: 'Modèle rapide', smartModel: 'Modèle intelligent', visionModel: 'Modèle vision',
+    noData: 'Aucune donnée', dashboardSubtitle: 'Votre radar en un coup d’œil',
+    setupSubtitle: 'Trois étapes courtes vers vos premiers leads',
+    leadsSubtitle: 'Messages d’intention d’achat classés par qualité',
+    radarSubtitle: 'Décrivez votre offre et ajustez les signaux',
+    terminalSubtitle: 'Événements en direct de chaque étape du pipeline',
+    consultantSubtitle: 'Auditez, entraînez-vous et améliorez le radar',
+    chatsSubtitle: 'Surveillez les adhésions et la santé des comptes',
+    analyticsSubtitle: 'Voyez où l’attention devient conversation',
+    settingsSubtitle: 'Contrôles, modèles et notifications', menu: 'Menu',
   },
   pt: {
     dashboard: 'Painel', leads: 'Leads', radar: 'Radar', terminal: 'Terminal', consultant: 'Consultor IA',
@@ -331,6 +392,19 @@ const translations: Record<Language, Dictionary> = {
     throttle: 'Limitar', unthrottle: 'Remover limite', uiLanguage: 'Idioma', sound: 'Sons',
     haptics: 'Háptico', noiseThreshold: 'Limite de ruído %', webhookUrl: 'URL do webhook',
     ownerBot: 'Bot do proprietário', openSetup: 'Abrir configuração', logout: 'Sair', saved: 'Salvo',
+    appName: 'MIA Lead Radar', tagline: 'Radar multilíngue de intenção de compra para Telegram',
+    login: 'Entrar', localAccess: 'Acesso local ao painel', accessCode: 'Código de acesso',
+    signIn: 'Entrar', optionalBot: 'Bot do proprietário (opcional)', apiKey: 'Chave de API',
+    fastModel: 'Modelo rápido', smartModel: 'Modelo inteligente', visionModel: 'Modelo de visão',
+    noData: 'Sem dados', dashboardSubtitle: 'Seu radar em um relance',
+    setupSubtitle: 'Três passos curtos até os primeiros leads',
+    leadsSubtitle: 'Mensagens de intenção de compra por qualidade',
+    radarSubtitle: 'Descreva sua oferta e ajuste os sinais',
+    terminalSubtitle: 'Eventos ao vivo de cada etapa do pipeline',
+    consultantSubtitle: 'Audite, pratique e melhore seu radar',
+    chatsSubtitle: 'Acompanhe participações e a saúde das contas',
+    analyticsSubtitle: 'Veja onde a atenção vira conversa',
+    settingsSubtitle: 'Controles, modelos e notificações', menu: 'Menu',
   },
   pl: {
     dashboard: 'Panel', leads: 'Leady', radar: 'Radar', terminal: 'Terminal', consultant: 'Konsultant AI',
@@ -359,6 +433,19 @@ const translations: Record<Language, Dictionary> = {
     uiLanguage: 'Język', sound: 'Dźwięki', haptics: 'Haptyka', noiseThreshold: 'Próg szumu %',
     webhookUrl: 'URL webhooka', ownerBot: 'Bot właściciela', openSetup: 'Otwórz konfigurację',
     logout: 'Wyloguj', saved: 'Zapisano',
+    appName: 'MIA Lead Radar', tagline: 'Wielojęzyczny radar intencji zakupowych w Telegramie',
+    login: 'Zaloguj się', localAccess: 'Lokalny dostęp do panelu', accessCode: 'Kod dostępu',
+    signIn: 'Zaloguj', optionalBot: 'Bot właściciela (opcjonalnie)', apiKey: 'Klucz API',
+    fastModel: 'Szybki model', smartModel: 'Inteligentny model', visionModel: 'Model wizyjny',
+    noData: 'Brak danych', dashboardSubtitle: 'Twój radar w skrócie',
+    setupSubtitle: 'Trzy krótkie kroki do pierwszych leadów',
+    leadsSubtitle: 'Wiadomości z intencją zakupu według jakości',
+    radarSubtitle: 'Opisz ofertę i dostrój sygnały',
+    terminalSubtitle: 'Zdarzenia na żywo z każdego etapu',
+    consultantSubtitle: 'Audyt, ćwiczenia i ulepszanie radaru',
+    chatsSubtitle: 'Monitoruj członkostwa i stan kont',
+    analyticsSubtitle: 'Zobacz, gdzie uwaga zamienia się w rozmowę',
+    settingsSubtitle: 'Ustawienia, modele i powiadomienia', menu: 'Menu',
   },
   tr: {
     dashboard: 'Panel', leads: 'Fırsatlar', radar: 'Radar', terminal: 'Terminal', consultant: 'AI Danışman',
@@ -385,6 +472,19 @@ const translations: Record<Language, Dictionary> = {
     noiseGuard: 'Smart Noise Guard', throttle: 'Sınırla', unthrottle: 'Sınırı kaldır', uiLanguage: 'Dil',
     sound: 'Sesler', haptics: 'Dokunsal', noiseThreshold: 'Gürültü eşiği %', webhookUrl: 'Webhook URL',
     ownerBot: 'Sahip botu', openSetup: 'Kurulumu aç', logout: 'Çıkış', saved: 'Kaydedildi',
+    appName: 'MIA Lead Radar', tagline: 'Telegram için çok dilli satın alma niyeti radarı',
+    login: 'Giriş yap', localAccess: 'Yerel panel erişimi', accessCode: 'Erişim kodu',
+    signIn: 'Giriş yap', optionalBot: 'İsteğe bağlı sahip botu', apiKey: 'API anahtarı',
+    fastModel: 'Hızlı model', smartModel: 'Akıllı model', visionModel: 'Görüntü modeli',
+    noData: 'Veri yok', dashboardSubtitle: 'Radarınız bir bakışta',
+    setupSubtitle: 'İlk lead’lere üç kısa adım',
+    leadsSubtitle: 'Satın alma niyeti mesajları kaliteye göre',
+    radarSubtitle: 'Teklifinizi anlatın ve sinyalleri ayarlayın',
+    terminalSubtitle: 'Her aşamadan canlı olaylar',
+    consultantSubtitle: 'Denetle, rol yap ve radarı geliştir',
+    chatsSubtitle: 'Üyelikleri ve hesap sağlığını izleyin',
+    analyticsSubtitle: 'İlginin sohbete dönüştüğü yeri görün',
+    settingsSubtitle: 'Ayarlar, modeller ve bildirimler', menu: 'Menü',
   },
   it: {
     dashboard: 'Dashboard', leads: 'Lead', radar: 'Radar', terminal: 'Terminale', consultant: 'Consulente IA',
@@ -412,6 +512,19 @@ const translations: Record<Language, Dictionary> = {
     throttle: 'Limita', unthrottle: 'Rimuovi limite', uiLanguage: 'Lingua', sound: 'Suoni',
     haptics: 'Feedback aptico', noiseThreshold: 'Soglia rumore %', webhookUrl: 'URL webhook',
     ownerBot: 'Bot proprietario', openSetup: 'Apri configurazione', logout: 'Esci', saved: 'Salvato',
+    appName: 'MIA Lead Radar', tagline: 'Radar multilingue dell’intenzione d’acquisto per Telegram',
+    login: 'Accedi', localAccess: 'Accesso locale alla dashboard', accessCode: 'Codice di accesso',
+    signIn: 'Entra', optionalBot: 'Bot del proprietario (opzionale)', apiKey: 'Chiave API',
+    fastModel: 'Modello veloce', smartModel: 'Modello intelligente', visionModel: 'Modello visione',
+    noData: 'Nessun dato', dashboardSubtitle: 'Il tuo radar in un colpo d’occhio',
+    setupSubtitle: 'Tre brevi passi verso i primi lead',
+    leadsSubtitle: 'Messaggi con intenzione d’acquisto per qualità',
+    radarSubtitle: 'Descrivi l’offerta e regola i segnali',
+    terminalSubtitle: 'Eventi live da ogni fase della pipeline',
+    consultantSubtitle: 'Audit, roleplay e miglioramento del radar',
+    chatsSubtitle: 'Monitora adesioni e salute degli account',
+    analyticsSubtitle: 'Scopri dove l’attenzione diventa conversazione',
+    settingsSubtitle: 'Controlli, modelli e notifiche', menu: 'Menu',
   },
   ar: {
     dashboard: 'لوحة التحكم', leads: 'العملاء المحتملون', radar: 'الرادار', terminal: 'الطرفية', consultant: 'مستشار AI',
@@ -439,6 +552,19 @@ const translations: Record<Language, Dictionary> = {
     uiLanguage: 'لغة الواجهة', sound: 'الأصوات', haptics: 'الاهتزاز', noiseThreshold: 'حد الضوضاء %',
     webhookUrl: 'رابط Webhook', ownerBot: 'بوت المالك', openSetup: 'فتح الإعداد', logout: 'تسجيل الخروج',
     saved: 'تم الحفظ',
+    appName: 'MIA Lead Radar', tagline: 'رادار نوايا الشراء متعدد اللغات لتيليغرام',
+    login: 'تسجيل الدخول', localAccess: 'وصول محلي إلى اللوحة', accessCode: 'رمز الوصول',
+    signIn: 'دخول', optionalBot: 'بوت المالك (اختياري)', apiKey: 'مفتاح API',
+    fastModel: 'النموذج السريع', smartModel: 'النموذج الذكي', visionModel: 'نموذج الرؤية',
+    noData: 'لا توجد بيانات', dashboardSubtitle: 'رادارك في لمحة',
+    setupSubtitle: 'ثلاث خطوات قصيرة إلى أولى العملاء',
+    leadsSubtitle: 'رسائل نوايا الشراء مرتبة حسب الجودة',
+    radarSubtitle: 'صف عرضك واضبط الإشارات',
+    terminalSubtitle: 'أحداث مباشرة من كل مرحلة',
+    consultantSubtitle: 'دقق وتدرّب وحسّن الرادار',
+    chatsSubtitle: 'راقب العضويات وصحة الحسابات',
+    analyticsSubtitle: 'شاهد أين يتحول الاهتمام إلى محادثة',
+    settingsSubtitle: 'الإعدادات والنماذج والإشعارات', menu: 'القائمة',
   },
   zh: {
     dashboard: '仪表盘', leads: '线索', radar: '雷达', terminal: '实时终端', consultant: 'AI 顾问',
@@ -463,6 +589,15 @@ const translations: Record<Language, Dictionary> = {
     unthrottle: '取消限流', uiLanguage: '界面语言', sound: '声音提醒', haptics: '触感',
     noiseThreshold: '噪声阈值 %', webhookUrl: 'Webhook 地址', ownerBot: '所有者机器人',
     openSetup: '打开设置向导', logout: '退出', saved: '已保存',
+    appName: 'MIA Lead Radar', tagline: '面向 Telegram 的多语言购买意向雷达',
+    login: '登录', localAccess: '本地面板访问', accessCode: '访问码', signIn: '登录',
+    optionalBot: '可选的所有者机器人', apiKey: 'API 密钥', fastModel: '快速模型',
+    smartModel: '智能模型', visionModel: '视觉模型', noData: '暂无数据',
+    dashboardSubtitle: '一览你的雷达', setupSubtitle: '三步获得首批线索',
+    leadsSubtitle: '按质量排序的购买意向消息', radarSubtitle: '描述你的服务并调整匹配信号',
+    terminalSubtitle: '每个管道阶段的实时事件', consultantSubtitle: '审计、演练并改进雷达',
+    chatsSubtitle: '监控群组归属与账户健康', analyticsSubtitle: '查看注意力转化为对话的位置',
+    settingsSubtitle: '运行时控制、模型与通知', menu: '菜单',
   },
   ko: {
     dashboard: '대시보드', leads: '리드', radar: '레이더', terminal: '실시간 터미널', consultant: 'AI 컨설턴트',
@@ -488,6 +623,15 @@ const translations: Record<Language, Dictionary> = {
     noiseGuard: 'Smart Noise Guard', throttle: '제한', unthrottle: '제한 해제', uiLanguage: '언어',
     sound: '소리', haptics: '햅틱', noiseThreshold: '노이즈 임계값 %', webhookUrl: 'Webhook URL',
     ownerBot: '소유자 봇', openSetup: '설정 열기', logout: '로그아웃', saved: '저장됨',
+    appName: 'MIA Lead Radar', tagline: '텔레그램용 다국어 구매 의도 레이더',
+    login: '로그인', localAccess: '로컬 대시보드 접속', accessCode: '접속 코드', signIn: '로그인',
+    optionalBot: '선택적 소유자 봇', apiKey: 'API 키', fastModel: '빠른 모델', smartModel: '스마트 모델',
+    visionModel: '비전 모델', noData: '데이터 없음', dashboardSubtitle: '한눈에 보는 레이더',
+    setupSubtitle: '첫 리드까지 세 단계', leadsSubtitle: '품질순으로 정렬된 구매 의도 메시지',
+    radarSubtitle: '제안을 설명하고 신호를 조정하세요', terminalSubtitle: '모든 단계의 실시간 이벤트',
+    consultantSubtitle: '감사, 롤플레이, 레이더 개선', chatsSubtitle: '채팅 가입과 계정 상태 모니터링',
+    analyticsSubtitle: '관심이 대화로 바뀌는 지점 확인', settingsSubtitle: '실행 설정, 모델, 알림',
+    menu: '메뉴',
   },
   ja: {
     dashboard: 'ダッシュボード', leads: 'リード', radar: 'レーダー', terminal: 'ライブターミナル',
@@ -515,6 +659,17 @@ const translations: Record<Language, Dictionary> = {
     throttle: '制限', unthrottle: '制限解除', uiLanguage: '言語', sound: 'サウンド', haptics: '触覚',
     noiseThreshold: 'ノイズ閾値 %', webhookUrl: 'Webhook URL', ownerBot: 'オーナーボット',
     openSetup: 'セットアップを開く', logout: 'ログアウト', saved: '保存済み',
+    appName: 'MIA Lead Radar', tagline: 'Telegram向け多言語バイヤー意向レーダー',
+    login: 'ログイン', localAccess: 'ローカルダッシュボードアクセス', accessCode: 'アクセスコード',
+    signIn: 'サインイン', optionalBot: 'オプションのオーナーボット', apiKey: 'APIキー',
+    fastModel: '高速モデル', smartModel: 'スマートモデル', visionModel: 'ビジョンモデル',
+    noData: 'データなし', dashboardSubtitle: 'レーダーをひと目で',
+    setupSubtitle: '最初のリードまで3ステップ', leadsSubtitle: '品質順に並んだバイヤー意向メッセージ',
+    radarSubtitle: '提供内容を説明しシグナルを調整', terminalSubtitle: '各パイプライン段階のライブイベント',
+    consultantSubtitle: '監査・ロールプレイ・レーダー改善',
+    chatsSubtitle: '参加状況とアカウントの健全性を監視',
+    analyticsSubtitle: '関心が会話に変わる場所を見る', settingsSubtitle: '実行設定・モデル・通知',
+    menu: 'メニュー',
   },
 };
 
@@ -527,6 +682,11 @@ interface I18nValue {
 
 const I18nContext = createContext<I18nValue | null>(null);
 const STORAGE_KEY = 'mia_ui_language';
+
+/** Returns the writing direction for a UI language (Arabic is the only RTL locale). */
+export function textDirection(language: Language): 'ltr' | 'rtl' {
+  return language === 'ar' ? 'rtl' : 'ltr';
+}
 
 function detectLanguage(): Language {
   try {
@@ -550,7 +710,7 @@ function detectLanguage(): Language {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(() => detectLanguage());
-  const dir: 'ltr' | 'rtl' = language === 'ar' ? 'rtl' : 'ltr';
+  const dir = textDirection(language);
 
   useEffect(() => {
     document.documentElement.lang = language;
