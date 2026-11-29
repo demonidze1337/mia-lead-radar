@@ -79,20 +79,28 @@ func run() error {
 
 	transports := make([]telegram.AccountTransport, 0)
 	var firstMTProto *telegram.MTProtoClient
-	var mtprotoClients []*telegram.MTProtoClient
+	registeredClients := make(map[int64]*telegram.MTProtoClient)
 	accounts, err := store.ListAccounts(ctx)
 	if err != nil {
 		return err
 	}
-	if cfg.TelegramAppID > 0 && cfg.TelegramAppHash != "" {
+	tgAppID := settings.TelegramAppID
+	tgAppHash := settings.TelegramAppHash
+	if tgAppID <= 0 {
+		tgAppID = cfg.TelegramAppID
+	}
+	if tgAppHash == "" {
+		tgAppHash = cfg.TelegramAppHash
+	}
+	if tgAppID > 0 && tgAppHash != "" {
 		for _, account := range accounts {
 			if account.SessionPath == "" {
 				continue
 			}
 			client, err := telegram.NewMTProtoClient(telegram.MTProtoConfig{
 				AccountID:   account.ID,
-				AppID:       cfg.TelegramAppID,
-				AppHash:     cfg.TelegramAppHash,
+				AppID:       tgAppID,
+				AppHash:     tgAppHash,
 				SessionsDir: cfg.SessionsDir,
 			})
 			if err != nil {
@@ -113,47 +121,13 @@ func run() error {
 				_ = client.Close()
 				continue
 			}
-			mtprotoClients = append(mtprotoClients, client)
+			registeredClients[account.ID] = client
 			transports = append(transports, client.Transport())
 			if firstMTProto == nil {
 				firstMTProto = client
 			}
 		}
 	}
-	if firstMTProto == nil && cfg.TelegramAppID > 0 && cfg.TelegramAppHash != "" {
-		setupAccountID := int64(1)
-		if len(accounts) > 0 {
-			setupAccountID = accounts[0].ID
-		}
-		client, err := telegram.NewMTProtoClient(telegram.MTProtoConfig{
-			AccountID:   setupAccountID,
-			AppID:       cfg.TelegramAppID,
-			AppHash:     cfg.TelegramAppHash,
-			SessionsDir: cfg.SessionsDir,
-		})
-		if err == nil {
-			startResult := make(chan error, 1)
-			go func() { startResult <- client.Start(ctx) }()
-			select {
-			case err := <-startResult:
-				if err != nil {
-					logger.Warn("setup MTProto client failed", "error", err)
-					_ = client.Close()
-				} else {
-					firstMTProto = client
-					mtprotoClients = append(mtprotoClients, client)
-				}
-			case <-time.After(15 * time.Second):
-				logger.Warn("setup MTProto client start timed out")
-				_ = client.Close()
-			}
-		}
-	}
-	defer func() {
-		for _, client := range mtprotoClients {
-			_ = client.Close()
-		}
-	}()
 
 	pipeline := telegram.NewPipeline(telegram.PipelineDeps{
 		Store:      store,
@@ -167,6 +141,20 @@ func run() error {
 	})
 	pipelineDone := make(chan error, 1)
 	go func() { pipelineDone <- pipeline.Run(ctx) }()
+
+	accountPool := telegram.NewAccountPool(telegram.AccountPoolConfig{
+		BaseCtx:     ctx,
+		Store:       store,
+		Pipeline:    pipeline,
+		Governor:    governor,
+		SessionsDir: cfg.SessionsDir,
+		EnvAppID:    cfg.TelegramAppID,
+		EnvAppHash:  cfg.TelegramAppHash,
+	})
+	for id, client := range registeredClients {
+		accountPool.RegisterExisting(id, client)
+	}
+	defer accountPool.Close()
 
 	var scout *telegram.Scout
 	if len(transports) > 0 {
@@ -184,6 +172,7 @@ func run() error {
 		LLM:       provider,
 		Pipeline:  pipeline,
 		Telegram:  firstMTProto,
+		Accounts:  accountPool,
 		Scout:     scout,
 		Hardware:  config.DetectHardware(),
 		Debug:     cfg.Debug,

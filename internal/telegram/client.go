@@ -580,6 +580,9 @@ func (t *gotdTransport) GetRecentMessages(ctx context.Context, tgChatID, accessH
 			Buttons:      buttonsFromMarkup(message.ReplyMarkup),
 			HasPhoto:     isPhotoMessage(message.Media),
 		}
+		if replyHeader, ok := message.ReplyTo.(*tg.MessageReplyHeader); ok && replyHeader.ReplyToMsgID > 0 {
+			incoming.ReplyToMsgID = replyHeader.ReplyToMsgID
+		}
 		if from, ok := message.FromID.(*tg.PeerUser); ok {
 			incoming.AuthorID = from.UserID
 			if user := userMap[from.UserID]; user != nil {
@@ -618,6 +621,34 @@ func (t *gotdTransport) SendReply(ctx context.Context, tgChatID, accessHash int6
 	}
 	request.SetReplyTo(&tg.InputReplyToMessage{ReplyToMsgID: replyToMsgID})
 	_, err := t.api.MessagesSendMessage(ctx, request)
+	return err
+}
+
+func (t *gotdTransport) SaveDraft(ctx context.Context, username string, tgUserID int64, message string) error {
+	cleanUser := strings.TrimPrefix(strings.TrimSpace(username), "@")
+	if cleanUser == "" {
+		return fmt.Errorf("%w: lead has no @username to save a Telegram draft", domain.ErrInvalidInput)
+	}
+	resolved, err := t.api.ContactsResolveUsername(ctx, &tg.ContactsResolveUsernameRequest{
+		Username: cleanUser,
+	})
+	if err != nil {
+		return fmt.Errorf("telegram: resolve @%s: %w", cleanUser, err)
+	}
+	var peer tg.InputPeerClass
+	for _, u := range resolved.Users {
+		if user, ok := u.(*tg.User); ok {
+			peer = &tg.InputPeerUser{UserID: user.ID, AccessHash: user.AccessHash}
+			break
+		}
+	}
+	if peer == nil {
+		return fmt.Errorf("%w: could not resolve Telegram user @%s", domain.ErrNotFound, cleanUser)
+	}
+	_, err = t.api.MessagesSaveDraft(ctx, &tg.MessagesSaveDraftRequest{
+		Peer:    peer,
+		Message: message,
+	})
 	return err
 }
 

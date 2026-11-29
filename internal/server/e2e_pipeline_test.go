@@ -88,6 +88,7 @@ func (t *e2eTransport) PressButton(context.Context, int64, int64, int, []byte) e
 	return nil
 }
 func (t *e2eTransport) SendReply(context.Context, int64, int64, int, string) error { return nil }
+func (t *e2eTransport) SaveDraft(context.Context, string, int64, string) error      { return nil }
 func (t *e2eTransport) DownloadMessageImage(context.Context, int64, int64, int) (string, error) {
 	return "", errors.New("e2e: image download not configured")
 }

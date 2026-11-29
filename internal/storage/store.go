@@ -38,6 +38,7 @@ func ParseTime(s string) (time.Time, error) {
 type LeadFilter struct {
 	RadarID       int64
 	Statuses      []domain.LeadStatus
+	CRMStages     []domain.CRMStage
 	Categories    []domain.LeadCategory
 	IncludeHidden bool
 	Query         string
@@ -107,6 +108,9 @@ type Store interface {
 	GetChatByTGID(ctx context.Context, tgChatID int64) (domain.Chat, error)
 	ListChats(ctx context.Context, f ChatFilter) ([]domain.Chat, error)
 	UpdateChatProgress(ctx context.Context, id int64, lastMsgID int, readAt *time.Time, scannedAt *time.Time) error
+	IncrementChatROI(ctx context.Context, chatID int64, msgsDelta, leadsDelta, falseDelta int64) error
+	SetChatPaused(ctx context.Context, chatID int64, paused bool) error
+	PauseNoisyChats(ctx context.Context, minMsgs int64) (int64, error)
 	EnqueueJoinJob(ctx context.Context, item domain.JoinQueueItem) (domain.JoinQueueItem, bool, error)
 	ClaimNextJoinJob(ctx context.Context, now time.Time) (*domain.JoinQueueItem, error)
 	CompleteJoinJob(ctx context.Context, id int64, status domain.JoinJobStatus, nextAttempt *time.Time, lastErr string) error
@@ -117,9 +121,23 @@ type Store interface {
 	GetLeadByID(ctx context.Context, id int64) (domain.Lead, error)
 	ListLeads(ctx context.Context, f LeadFilter) ([]domain.Lead, int64, error)
 	UpdateLeadStatus(ctx context.Context, id int64, status domain.LeadStatus) error
+	UpdateLeadCRM(ctx context.Context, id int64, stage domain.CRMStage, notes string, followUpAt *time.Time) (domain.Lead, error)
+	ListDueFollowUps(ctx context.Context, now time.Time, limit int) ([]domain.Lead, error)
+	MarkFollowUpSent(ctx context.Context, id int64) error
 	MarkLeadViewed(ctx context.Context, id int64, at time.Time) error
 	MarkLeadProfileOpened(ctx context.Context, id int64, at time.Time) error
 	AppendLeadIcebreaker(ctx context.Context, id int64, text string, savedSecondsDelta int) error
+
+	// Author Intelligence (Anti-Spam & Cross-Chat Tracking)
+	UpsertAuthorActivity(ctx context.Context, tgUserID int64, username, displayName string, tgChatID int64, isLead bool, now time.Time) (domain.AuthorProfile, error)
+	GetAuthorProfile(ctx context.Context, tgUserID int64) (domain.AuthorProfile, error)
+	IncrementAuthorFalseLead(ctx context.Context, tgUserID int64, autoMuteThreshold int) (domain.AuthorProfile, error)
+	SetAuthorMuted(ctx context.Context, tgUserID int64, muted bool) error
+
+	// Recent Messages Ring Buffer (Replay Mode & Thread Context)
+	SaveRecentMessage(ctx context.Context, msg domain.RecentMessage, keepLatest int) error
+	ListRecentMessages(ctx context.Context, limit int) ([]domain.RecentMessage, error)
+	GetRecentMessageByChatMsg(ctx context.Context, tgChatID int64, msgID int) (domain.RecentMessage, error)
 
 	// Trash Samples & Smart Noise Guard
 	SaveTrashSample(ctx context.Context, sample domain.TrashSample, keepLatest int) error

@@ -105,6 +105,50 @@ func (p *Pipeline) Pause() { p.paused.Store(true) }
 // Resume restarts suspended work.
 func (p *Pipeline) Resume() { p.paused.Store(false) }
 
+// AddTransport hot-registers a newly connected MTProto account transport at runtime.
+func (p *Pipeline) AddTransport(transport AccountTransport) {
+	if p == nil || transport == nil {
+		return
+	}
+	id := transport.AccountID()
+	p.clientsMu.Lock()
+	defer p.clientsMu.Unlock()
+	if _, exists := p.transports[id]; !exists {
+		p.order = append(p.order, transport)
+	} else {
+		for i, existing := range p.order {
+			if existing != nil && existing.AccountID() == id {
+				p.order[i] = transport
+				break
+			}
+		}
+	}
+	p.transports[id] = transport
+	delete(p.scouts, id)
+	delete(p.joiners, id)
+	delete(p.captchas, id)
+}
+
+// RemoveTransport detaches an account transport when the account is removed.
+func (p *Pipeline) RemoveTransport(accountID int64) {
+	if p == nil || accountID <= 0 {
+		return
+	}
+	p.clientsMu.Lock()
+	defer p.clientsMu.Unlock()
+	delete(p.transports, accountID)
+	delete(p.scouts, accountID)
+	delete(p.joiners, accountID)
+	delete(p.captchas, accountID)
+	filtered := p.order[:0]
+	for _, t := range p.order {
+		if t != nil && t.AccountID() != accountID {
+			filtered = append(filtered, t)
+		}
+	}
+	p.order = filtered
+}
+
 // Stats returns a consistent snapshot for API and Owner Bot status views.
 func (p *Pipeline) Stats() PipelineStats {
 	p.statsMu.RLock()
@@ -133,10 +177,11 @@ func (p *Pipeline) Run(ctx context.Context) error {
 	p.refreshAccountStats(ctx)
 
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); p.loop(ctx, p.deps.JoinInterval, p.joinOnce) }()
 	go func() { defer wg.Done(); p.loop(ctx, p.deps.ScanInterval, p.scanOnce) }()
 	go func() { defer wg.Done(); p.loop(ctx, p.deps.ReadInterval, p.readOnce) }()
+	go func() { defer wg.Done(); p.loop(ctx, time.Minute, p.followUpOnce) }()
 
 	<-ctx.Done()
 	p.running.Store(false)
@@ -227,6 +272,9 @@ func (p *Pipeline) scanOnce(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
+		if chat.IsPaused {
+			continue
+		}
 		transport, ok := p.transportForChat(ctx, chat)
 		if !ok {
 			continue
@@ -295,6 +343,17 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 		Timestamp:  message.Timestamp,
 	}, radar, throttles)
 	p.processed.Add(1)
+	_ = p.deps.Store.IncrementChatROI(ctx, chat.ID, 1, 0, 0)
+	_ = p.deps.Store.SaveRecentMessage(ctx, domain.RecentMessage{
+		TGChatID:   chat.TGChatID,
+		ChatTitle:  chat.Title,
+		MsgID:      message.MsgID,
+		ReplyToID:  message.ReplyToMsgID,
+		AuthorID:   message.AuthorID,
+		AuthorName: message.AuthorName,
+		Text:       message.Text,
+		CreatedAt:  message.Timestamp,
+	}, 500)
 
 	if insightService != nil {
 		if err := insightService.RecordTier0Outcome(ctx, radar.ID, result.Passed, result.MatchedTags); err != nil {
@@ -315,6 +374,29 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 		p.saveTrash(ctx, radar, chat, message, "tier0", string(result.RejectReason), result.MatchedTags, int(result.Score), result.DetectedLang)
 		return
 	}
+
+	// Author Intelligence: skip muted spammers before spending LLM tokens.
+	if message.AuthorID > 0 {
+		if profile, err := p.deps.Store.GetAuthorProfile(ctx, message.AuthorID); err == nil && profile.IsMuted {
+			p.publish(ctx, domain.EventTier0Rejected, "info", "Muted author skipped before LLM", map[string]any{
+				"chat_id":   chat.ID,
+				"msg_id":    message.MsgID,
+				"author_id": message.AuthorID,
+				"reason":    "author_muted",
+			})
+			p.saveTrash(ctx, radar, chat, message, "tier0", "author_muted", result.MatchedTags, int(result.Score), result.DetectedLang)
+			return
+		}
+	}
+
+	// Thread Context Window: resolve parent reply message if available.
+	replyContext := message.ReplyContext
+	if replyContext == "" && message.ReplyToMsgID > 0 {
+		if parent, err := p.deps.Store.GetRecentMessageByChatMsg(ctx, chat.TGChatID, message.ReplyToMsgID); err == nil {
+			replyContext = parent.Text
+		}
+	}
+
 	p.publish(ctx, domain.EventTier0Passed, "info", "Tier-0 passed message", map[string]any{
 		"chat_id":      chat.ID,
 		"msg_id":       message.MsgID,
@@ -331,7 +413,7 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 	var qualified prompts.QualifyResult
 	response, err := provider.CompleteJSON(ctx, llm.ChatRequest{
 		Tier:        llm.TierFast,
-		Messages:    prompts.BuildQualifierMessages(radar, settings.UILanguage, chat.Title, result.DetectedLang, message.Text, result.MatchedTags),
+		Messages:    prompts.BuildQualifierMessagesWithContext(radar, settings.UILanguage, chat.Title, result.DetectedLang, message.Text, replyContext, result.MatchedTags),
 		Temperature: 0.1,
 		Schema:      prompts.QualifySchema(),
 	}, &qualified)
@@ -366,6 +448,18 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 		p.saveTrash(ctx, radar, chat, message, "llm", string(category), result.MatchedTags, score, result.DetectedLang)
 		return
 	}
+	authorLeadCount := 1
+	authorChatsCount := 1
+	if message.AuthorID > 0 {
+		if profile, err := p.deps.Store.UpsertAuthorActivity(ctx, message.AuthorID, message.AuthorUsername, message.AuthorName, chat.TGChatID, true, time.Now().UTC()); err == nil {
+			if profile.TotalLeads > 0 {
+				authorLeadCount = profile.TotalLeads
+			}
+			if len(profile.ChatsSeen) > 0 {
+				authorChatsCount = len(profile.ChatsSeen)
+			}
+		}
+	}
 	lead := domain.Lead{
 		RadarID:          radar.ID,
 		ChatID:           chat.ID,
@@ -382,6 +476,10 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 		Score:            score,
 		Category:         category,
 		Status:           domain.LeadStatusNew,
+		CRMStage:         domain.CRMStageNew,
+		ReplyContext:     replyContext,
+		AuthorLeadCount:  authorLeadCount,
+		AuthorChatsCount: authorChatsCount,
 		Reason:           qualified.Reason,
 		MatchedTags:      result.MatchedTags,
 		Tier0Score:       result.Score,
@@ -396,6 +494,7 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 	if !inserted {
 		return
 	}
+	_ = p.deps.Store.IncrementChatROI(ctx, chat.ID, 0, 1, 0)
 	p.qualified.Add(1)
 	p.publish(ctx, domain.EventLeadNew, "success", "Qualified lead saved", map[string]any{
 		"lead_id":  saved.ID,
@@ -409,10 +508,53 @@ func (p *Pipeline) processMessage(ctx context.Context, transport AccountTranspor
 			p.setError(err)
 		}
 	}
-	if p.deps.Notifier != nil {
+	if p.deps.Notifier != nil && !isQuietSuppressed(settings, saved.Score, time.Now()) {
 		if err := p.deps.Notifier.NotifyLead(ctx, saved, radar.Name); err != nil {
 			p.setError(err)
 		}
+	}
+}
+
+func isQuietSuppressed(settings domain.RuntimeSettings, score int, now time.Time) bool {
+	if !settings.QuietHoursEnabled {
+		return false
+	}
+	bypass := settings.QuietBypassScore
+	if bypass <= 0 {
+		bypass = 90
+	}
+	if score >= bypass {
+		return false
+	}
+	hour := now.Hour()
+	start, end := settings.QuietStartHour, settings.QuietEndHour
+	if start == end {
+		return false
+	}
+	if start < end {
+		return hour >= start && hour < end
+	}
+	return hour >= start || hour < end
+}
+
+func (p *Pipeline) followUpOnce(ctx context.Context) {
+	if p.deps.Store == nil {
+		return
+	}
+	due, err := p.deps.Store.ListDueFollowUps(ctx, time.Now().UTC(), 10)
+	if err != nil {
+		p.setError(err)
+		return
+	}
+	for _, lead := range due {
+		p.publish(ctx, domain.EventLeadUpdated, "warn", fmt.Sprintf("Follow-up reminder: %s (%s)", lead.AuthorName, lead.ChatTitle), map[string]any{
+			"lead_id":  lead.ID,
+			"followup": true,
+		})
+		if p.deps.Notifier != nil {
+			_ = p.deps.Notifier.NotifyLead(ctx, lead, "Follow-up")
+		}
+		_ = p.deps.Store.MarkFollowUpSent(ctx, lead.ID)
 	}
 }
 
@@ -515,7 +657,10 @@ func (p *Pipeline) throttledTags(ctx context.Context, radarID int64) map[string]
 }
 
 func (p *Pipeline) transportForChat(ctx context.Context, chat domain.Chat) (AccountTransport, bool) {
-	if transport, ok := p.transports[chat.AssignedAccountID]; ok {
+	p.clientsMu.Lock()
+	transport, ok := p.transports[chat.AssignedAccountID]
+	p.clientsMu.Unlock()
+	if ok {
 		if p.deps.FloodGate == nil {
 			return transport, true
 		}
@@ -528,6 +673,8 @@ func (p *Pipeline) transportForChat(ctx context.Context, chat domain.Chat) (Acco
 
 func (p *Pipeline) pickTransport(ctx context.Context) (AccountTransport, bool) {
 	if p.deps.FloodGate == nil {
+		p.clientsMu.Lock()
+		defer p.clientsMu.Unlock()
 		for _, transport := range p.order {
 			if transport != nil {
 				return transport, true
@@ -544,7 +691,9 @@ func (p *Pipeline) pickTransport(ctx context.Context) (AccountTransport, bool) {
 	if !ok {
 		return nil, false
 	}
+	p.clientsMu.Lock()
 	transport, exists := p.transports[account.ID]
+	p.clientsMu.Unlock()
 	return transport, exists
 }
 

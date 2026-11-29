@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileJson, Search, SlidersHorizontal } from 'lucide-react';
-import { api, type Lead } from '../api/client';
-import { EmptyState, ErrorState, HelpTip, Panel, SectionTitle, Select, Skeletons } from '../components/ui';
+import { Columns3, Download, FileJson, List, Search, SlidersHorizontal } from 'lucide-react';
+import { api, type CRMStage, type Lead } from '../api/client';
+import { Badge, EmptyState, ErrorState, HelpTip, Panel, SectionTitle, Select, Skeletons } from '../components/ui';
 import { useI18n } from '../i18n';
 import { getUICopy } from '../i18n/copy';
 import LeadCard from './LeadCard';
 
 export default function LeadsView() {
   const { t, language } = useI18n();
+  const isRu = language === 'ru';
   const copy = useMemo(() => getUICopy(language), [language]);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [total, setTotal] = useState(0);
@@ -17,9 +18,23 @@ export default function LeadsView() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
+  const [crmFilter, setCrmFilter] = useState('all');
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [reload, setReload] = useState(0);
   const [offset, setOffset] = useState(0);
-  const limit = 25;
+  const limit = 40;
+
+  const crmStages: { value: CRMStage; label: string }[] = useMemo(
+    () => [
+      { value: 'new', label: isRu ? 'Новый' : 'New' },
+      { value: 'contacted', label: isRu ? 'Написал' : 'Contacted' },
+      { value: 'in_dialog', label: isRu ? 'Диалог' : 'In dialog' },
+      { value: 'call_booked', label: isRu ? 'Созвон / КП' : 'Call / Proposal' },
+      { value: 'won', label: isRu ? 'Сделка' : 'Won' },
+      { value: 'lost', label: isRu ? 'Отказ' : 'Lost' },
+    ],
+    [isRu],
+  );
 
   const categories = useMemo(
     () => [
@@ -51,7 +66,7 @@ export default function LeadsView() {
 
   useEffect(() => {
     setOffset(0);
-  }, [debouncedQuery, category, status]);
+  }, [debouncedQuery, category, status, crmFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +77,7 @@ export default function LeadsView() {
         query: debouncedQuery || undefined,
         category: category === 'all' ? undefined : category,
         status: status === 'all' ? undefined : status,
+        crm_stage: crmFilter === 'all' ? undefined : crmFilter,
         limit,
         offset,
       })
@@ -83,7 +99,7 @@ export default function LeadsView() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, category, status, offset, reload]);
+  }, [debouncedQuery, category, status, crmFilter, offset, reload]);
 
   return (
     <div>
@@ -94,6 +110,26 @@ export default function LeadsView() {
         help={copy.help.leadScore}
         actions={
           <>
+            <div className="inline-flex rounded-lg border border-line bg-raised p-0.5">
+              <button
+                type="button"
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  viewMode === 'list' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink-text'
+                }`}
+                onClick={() => setViewMode('list')}
+              >
+                <List className="h-3.5 w-3.5" /> {isRu ? 'Список' : 'List'}
+              </button>
+              <button
+                type="button"
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  viewMode === 'kanban' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink-text'
+                }`}
+                onClick={() => setViewMode('kanban')}
+              >
+                <Columns3 className="h-3.5 w-3.5" /> {isRu ? 'Воронка CRM' : 'CRM Board'}
+              </button>
+            </div>
             <a className="btn" href={api.exportLeadsURL('csv')} download>
               <Download className="h-4 w-4" /> CSV
             </a>
@@ -140,6 +176,18 @@ export default function LeadsView() {
                 </option>
               ))}
             </Select>
+            <Select
+              className="w-40"
+              value={crmFilter}
+              onChange={(event) => setCrmFilter(event.target.value)}
+            >
+              <option value="all">{isRu ? 'CRM: Все стадии' : 'CRM: All stages'}</option>
+              {crmStages.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </Select>
             <span className="pill">
               {total} {t('leads').toLowerCase()}
             </span>
@@ -155,6 +203,47 @@ export default function LeadsView() {
         <Panel>
           <EmptyState text={t('empty')} hint={copy.noLeadsHint} />
         </Panel>
+      ) : viewMode === 'kanban' ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+          {crmStages.slice(0, 5).map((stage) => {
+            const items = leads.filter((l) => (l.crm_stage || 'new') === stage.value);
+            return (
+              <Panel key={stage.value} className="flex flex-col p-3.5">
+                <div className="mb-3 flex items-center justify-between gap-2 border-b border-line pb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-ink-text">
+                    {stage.label}
+                  </span>
+                  <Badge tone={stage.value === 'won' ? 'mint' : 'slate'}>{items.length}</Badge>
+                </div>
+                <div className="space-y-2.5">
+                  {items.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-muted">—</p>
+                  ) : (
+                    items.map((lead) => (
+                      <div
+                        key={lead.id}
+                        className="rounded-lg border border-line bg-raised p-2.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate font-semibold text-ink-text">
+                            {lead.author_name || lead.author_username || 'Lead'}
+                          </span>
+                          <Badge tone={lead.score >= 85 ? 'mint' : 'cyan'}>{lead.score}</Badge>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-muted">{lead.text}</p>
+                        {lead.notes && (
+                          <p className="mt-1.5 truncate rounded bg-surface px-1.5 py-0.5 text-[11px] text-accent">
+                            {lead.notes}
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Panel>
+            );
+          })}
+        </div>
       ) : (
         <div className="space-y-3">
           {leads.map((lead) => (

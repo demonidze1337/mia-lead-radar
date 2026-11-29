@@ -78,6 +78,15 @@ type RuntimeSettings struct {
 	NoiseTrashThresholdPct float64   `json:"noise_trash_threshold_pct"`
 	WebhookURL             string    `json:"webhook_url,omitempty"`
 	SetupCompleted         bool      `json:"setup_completed"`
+	// v1.1 Power Features: UI-configurable Telegram API credentials & Quiet Hours / Digest.
+	TelegramAppID     int    `json:"telegram_app_id,omitempty"`
+	TelegramAppHash   string `json:"telegram_app_hash,omitempty"`
+	QuietHoursEnabled bool   `json:"quiet_hours_enabled"`
+	QuietStartHour    int    `json:"quiet_start_hour"`
+	QuietEndHour      int    `json:"quiet_end_hour"`
+	QuietBypassScore  int    `json:"quiet_bypass_score"`
+	DigestEnabled     bool   `json:"digest_enabled"`
+	DigestHour        int    `json:"digest_hour"`
 }
 
 // DefaultRuntimeSettings returns safe out-of-the-box local defaults.
@@ -104,8 +113,22 @@ func DefaultRuntimeSettings() RuntimeSettings {
 		NoiseGuardEnabled:      true,
 		NoiseTrashThresholdPct: 75.0,
 		SetupCompleted:         false,
+		QuietHoursEnabled:      false,
+		QuietStartHour:         23,
+		QuietEndHour:           8,
+		QuietBypassScore:       90,
+		DigestEnabled:          false,
+		DigestHour:             9,
 	}
 }
+
+// RadarMode distinguishes standard buyer-intent detection from competitor pain monitoring.
+type RadarMode string
+
+const (
+	RadarModeBuyerIntent     RadarMode = "buyer_intent"
+	RadarModeCompetitorWatch RadarMode = "competitor_watch"
+)
 
 // RadarTagKind differentiates core niche roots (70%) from conversational phrases (30%).
 type RadarTagKind string
@@ -128,6 +151,8 @@ type RadarProfile struct {
 	ID                int64      `json:"id"`
 	Name              string     `json:"name"`
 	Description       string     `json:"description"`
+	Mode              RadarMode  `json:"mode,omitempty"`
+	CaseStudies       string     `json:"case_studies,omitempty"`
 	Tags              []RadarTag `json:"tags"`
 	TargetLanguages   []string   `json:"target_languages"`
 	StopPhrases       []string   `json:"stop_phrases"`
@@ -253,6 +278,10 @@ type Chat struct {
 	LastScannedAt      *time.Time `json:"last_scanned_at,omitempty"`
 	NextRetryAt        *time.Time `json:"next_retry_at,omitempty"`
 	ErrorReason        string     `json:"error_reason,omitempty"`
+	MessagesScanned    int64      `json:"messages_scanned"`
+	LeadsFound         int64      `json:"leads_found"`
+	FalseLeadsCount    int64      `json:"false_leads_count"`
+	IsPaused           bool       `json:"is_paused"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
 }
@@ -335,6 +364,18 @@ const (
 	LeadStatusHidden        LeadStatus = "hidden"
 )
 
+// CRMStage represents the mini-CRM pipeline stage for a lead.
+type CRMStage string
+
+const (
+	CRMStageNew        CRMStage = "new"
+	CRMStageContacted  CRMStage = "contacted"
+	CRMStageInDialog   CRMStage = "in_dialog"
+	CRMStageCallBooked CRMStage = "call_booked"
+	CRMStageWon        CRMStage = "won"
+	CRMStageLost       CRMStage = "lost"
+)
+
 // Lead stores a qualified buyer-intent message with deterministic navigation links and funnel telemetry.
 type Lead struct {
 	ID               int64        `json:"id"`
@@ -353,6 +394,14 @@ type Lead struct {
 	Score            int          `json:"score"`
 	Category         LeadCategory `json:"category"`
 	Status           LeadStatus   `json:"status"`
+	CRMStage         CRMStage     `json:"crm_stage,omitempty"`
+	Notes            string       `json:"notes,omitempty"`
+	FollowUpAt       *time.Time   `json:"followup_at,omitempty"`
+	FollowUpSent     bool         `json:"followup_sent,omitempty"`
+	ReplyContext     string       `json:"reply_context,omitempty"`
+	AuthorLeadCount  int          `json:"author_lead_count,omitempty"`
+	AuthorChatsCount int          `json:"author_chats_count,omitempty"`
+	AuthorMuted      bool         `json:"author_muted,omitempty"`
 	Reason           string       `json:"reason"`
 	MatchedTags      []string     `json:"matched_tags"`
 	Tier0Score       float64      `json:"tier0_score"`
@@ -364,6 +413,69 @@ type Lead struct {
 	SavedTimeSeconds int          `json:"saved_time_seconds"`
 	CreatedAt        time.Time    `json:"created_at"`
 	UpdatedAt        time.Time    `json:"updated_at"`
+}
+
+// AuthorProfile stores local anti-spam & cross-chat lead intelligence per Telegram user.
+type AuthorProfile struct {
+	TGUserID    int64     `json:"tg_user_id"`
+	Username    string    `json:"username,omitempty"`
+	DisplayName string    `json:"display_name,omitempty"`
+	ChatsSeen   []int64   `json:"chats_seen"`
+	TotalLeads  int       `json:"total_leads"`
+	FalseLeads  int       `json:"false_leads"`
+	IsMuted     bool      `json:"is_muted"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// RecentMessage stores a recent chat message for thread context and Replay Mode simulation.
+type RecentMessage struct {
+	ID         int64     `json:"id"`
+	TGChatID   int64     `json:"tg_chat_id"`
+	ChatTitle  string    `json:"chat_title"`
+	MsgID      int       `json:"msg_id"`
+	ReplyToID  int       `json:"reply_to_id,omitempty"`
+	AuthorID   int64     `json:"author_id"`
+	AuthorName string    `json:"author_name"`
+	Text       string    `json:"text"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// RadarTemplate is a ready-to-use niche preset for instant onboarding.
+type RadarTemplate struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	NameRU      string     `json:"name_ru"`
+	Category    string     `json:"category"`
+	Mode        RadarMode  `json:"mode"`
+	Description string     `json:"description"`
+	DescRU      string     `json:"description_ru"`
+	CaseStudies string     `json:"case_studies"`
+	CaseRU      string     `json:"case_studies_ru"`
+	Languages   []string   `json:"target_languages"`
+	Tags        []RadarTag `json:"tags"`
+	StopPhrases []string   `json:"stop_phrases"`
+}
+
+// ReplayMatch represents one message evaluated during Replay Mode.
+type ReplayMatch struct {
+	ChatTitle   string   `json:"chat_title"`
+	AuthorName  string   `json:"author_name"`
+	Text        string   `json:"text"`
+	Passed      bool     `json:"passed"`
+	Tier0Score  float64  `json:"tier0_score"`
+	MatchedTags []string `json:"matched_tags"`
+	Reason      string   `json:"reason,omitempty"`
+	CreatedAt   string   `json:"created_at"`
+}
+
+// ReplayResult summarizes running a radar config against recent real chat messages.
+type ReplayResult struct {
+	TotalMessages  int           `json:"total_messages"`
+	PassedCount    int           `json:"passed_count"`
+	RejectedCount  int           `json:"rejected_count"`
+	EstTokensSaved int           `json:"est_tokens_saved"`
+	Matches        []ReplayMatch `json:"matches"`
 }
 
 // TrashSample retains recent rejected messages for AI Audit and Smart Noise Guard diagnostics.

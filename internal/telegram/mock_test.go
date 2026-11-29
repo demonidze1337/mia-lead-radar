@@ -18,6 +18,7 @@ type mockTransport struct {
 	readHistory   func(context.Context, int64, int64, int) error
 	pressButton   func(context.Context, int64, int64, int, []byte) error
 	sendReply     func(context.Context, int64, int64, int, string) error
+	saveDraft     func(context.Context, string, int64, string) error
 	downloadImage func(context.Context, int64, int64, int) (string, error)
 }
 
@@ -101,6 +102,13 @@ func (m *mockTransport) PressButton(ctx context.Context, tgChatID, accessHash in
 func (m *mockTransport) SendReply(ctx context.Context, tgChatID, accessHash int64, replyToMsgID int, text string) error {
 	if m.sendReply != nil {
 		return m.sendReply(ctx, tgChatID, accessHash, replyToMsgID, text)
+	}
+	return nil
+}
+
+func (m *mockTransport) SaveDraft(ctx context.Context, username string, tgUserID int64, message string) error {
+	if m.saveDraft != nil {
+		return m.saveDraft(ctx, username, tgUserID, message)
 	}
 	return nil
 }

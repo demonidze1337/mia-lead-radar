@@ -14,7 +14,8 @@ import (
 
 const chatColumns = `id, tg_chat_id, access_hash, username, invite_hash, title, chat_type, source,
 	status, member_count, msg_velocity_per_hour, has_comments, linked_chat_id, assigned_account_id,
-	last_message_id, last_read_at, last_scanned_at, next_retry_at, error_reason, created_at, updated_at`
+	last_message_id, last_read_at, last_scanned_at, next_retry_at, error_reason,
+	messages_scanned, leads_found, false_leads_count, is_paused, created_at, updated_at`
 
 func (s *SQLiteStore) UpsertChat(ctx context.Context, chat domain.Chat) (domain.Chat, error) {
 	var out domain.Chat
@@ -248,21 +249,68 @@ func (s *SQLiteStore) UpdateChatProgress(ctx context.Context, id int64, lastMsgI
 	return nil
 }
 
+func (s *SQLiteStore) IncrementChatROI(ctx context.Context, chatID int64, msgsDelta, leadsDelta, falseDelta int64) error {
+	if chatID <= 0 {
+		return nil
+	}
+	_, err := s.exec.ExecContext(ctx, `UPDATE chats SET
+		messages_scanned = messages_scanned + ?,
+		leads_found = leads_found + ?,
+		false_leads_count = false_leads_count + ?,
+		updated_at = ?
+		WHERE id = ?`, msgsDelta, leadsDelta, falseDelta, formatTime(nowUTC()), chatID)
+	if err != nil {
+		return fmt.Errorf("sqlite: increment chat roi: %w", err)
+	}
+	return nil
+}
+
+func (s *SQLiteStore) SetChatPaused(ctx context.Context, chatID int64, paused bool) error {
+	res, err := s.exec.ExecContext(ctx, `UPDATE chats SET is_paused = ?, updated_at = ? WHERE id = ?`,
+		boolToInt(paused), formatTime(nowUTC()), chatID)
+	if err != nil {
+		return fmt.Errorf("sqlite: set chat paused: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("sqlite: set chat paused rows: %w", err)
+	}
+	if affected == 0 {
+		return notFound("chat", chatID)
+	}
+	return nil
+}
+
+func (s *SQLiteStore) PauseNoisyChats(ctx context.Context, minMsgs int64) (int64, error) {
+	if minMsgs <= 0 {
+		minMsgs = 100
+	}
+	res, err := s.exec.ExecContext(ctx, `UPDATE chats SET is_paused = 1, updated_at = ?
+		WHERE status = 'joined' AND is_paused = 0 AND messages_scanned >= ? AND leads_found = 0`,
+		formatTime(nowUTC()), minMsgs)
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: pause noisy chats: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 func scanChat(row scanner) (domain.Chat, error) {
 	var chat domain.Chat
 	var chatType, source, status, createdRaw, updatedRaw string
 	var readAt, scannedAt, retryAt sql.NullString
-	var hasComments int
+	var hasComments, isPaused int
 	if err := row.Scan(&chat.ID, &chat.TGChatID, &chat.AccessHash, &chat.Username, &chat.InviteHash,
 		&chat.Title, &chatType, &source, &status, &chat.MemberCount, &chat.MsgVelocityPerHour,
 		&hasComments, &chat.LinkedChatID, &chat.AssignedAccountID, &chat.LastMessageID, &readAt,
-		&scannedAt, &retryAt, &chat.ErrorReason, &createdRaw, &updatedRaw); err != nil {
+		&scannedAt, &retryAt, &chat.ErrorReason, &chat.MessagesScanned, &chat.LeadsFound,
+		&chat.FalseLeadsCount, &isPaused, &createdRaw, &updatedRaw); err != nil {
 		return domain.Chat{}, err
 	}
 	chat.ChatType = domain.ChatType(chatType)
 	chat.Source = domain.ChatSource(source)
 	chat.Status = domain.ChatStatus(status)
 	chat.HasComments = hasComments != 0
+	chat.IsPaused = isPaused != 0
 	var err error
 	if chat.LastReadAt, err = timePtrFromNull(readAt); err != nil {
 		return domain.Chat{}, fmt.Errorf("parse last_read_at: %w", err)

@@ -30,6 +30,11 @@ func (s *Server) handleListLeads(w http.ResponseWriter, r *http.Request) {
 	}
 	filter.Statuses = parseLeadStatuses(query.Get("status"))
 	filter.Categories = parseLeadCategories(query.Get("category"))
+	for _, part := range strings.Split(query.Get("crm_stage"), ",") {
+		if value := strings.TrimSpace(part); value != "" {
+			filter.CRMStages = append(filter.CRMStages, domain.CRMStage(value))
+		}
+	}
 	leads, total, err := s.deps.Store.ListLeads(r.Context(), filter)
 	if err != nil {
 		writeError(w, err)
@@ -123,7 +128,14 @@ func (s *Server) handleLeadFalsePositive(w http.ResponseWriter, r *http.Request)
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "radar": radar})
+	_ = s.deps.Store.IncrementChatROI(r.Context(), lead.ChatID, 0, 0, 1)
+	var authorMuted bool
+	if lead.AuthorID > 0 {
+		if profile, err := s.deps.Store.IncrementAuthorFalseLead(r.Context(), lead.AuthorID, 3); err == nil {
+			authorMuted = profile.IsMuted
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "radar": radar, "author_muted": authorMuted})
 }
 
 func (s *Server) handleLeadIcebreaker(w http.ResponseWriter, r *http.Request) {

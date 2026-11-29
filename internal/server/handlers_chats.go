@@ -36,11 +36,15 @@ func (s *Server) handleListChats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleImportDialogs(w http.ResponseWriter, r *http.Request) {
-	if s.deps.Scout == nil {
-		writeError(w, fmt.Errorf("%w: scout is not configured", domain.ErrInvalidInput))
+	scout := s.deps.Scout
+	if scout == nil && s.deps.Accounts != nil {
+		scout = s.deps.Accounts.FirstScout()
+	}
+	if scout == nil {
+		writeError(w, fmt.Errorf("%w: connect at least one Telegram account first", domain.ErrInvalidInput))
 		return
 	}
-	chats, err := s.deps.Scout.ImportMyChats(r.Context())
+	chats, err := scout.ImportMyChats(r.Context())
 	if err != nil {
 		writeError(w, err)
 		return
@@ -145,6 +149,9 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if s.deps.Accounts != nil {
+		s.deps.Accounts.RemoveAccount(id)
 	}
 	if err := s.deps.Store.DeleteAccount(r.Context(), id); err != nil {
 		writeError(w, err)

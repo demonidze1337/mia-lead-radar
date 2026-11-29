@@ -251,6 +251,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	incoming.LLM.APIKey = resolveLLMAPIKey(incoming.LLM, existing.LLM)
 	incoming.OwnerBotToken = keepExistingSecret(incoming.OwnerBotToken, existing.OwnerBotToken)
+	incoming.TelegramAppHash = keepExistingSecret(incoming.TelegramAppHash, existing.TelegramAppHash)
+	if incoming.TelegramAppID <= 0 {
+		incoming.TelegramAppID = existing.TelegramAppID
+	}
 	if err := s.deps.Store.SaveSettings(r.Context(), incoming); err != nil {
 		writeError(w, err)
 		return
@@ -264,6 +268,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 func maskSettings(settings domain.RuntimeSettings) domain.RuntimeSettings {
 	settings.LLM.APIKey = maskSecret(settings.LLM.APIKey)
 	settings.OwnerBotToken = maskSecret(settings.OwnerBotToken)
+	settings.TelegramAppHash = maskSecret(settings.TelegramAppHash)
 	if settings.TargetLanguages == nil {
 		settings.TargetLanguages = []string{}
 	}

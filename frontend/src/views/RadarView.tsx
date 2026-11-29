@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Beaker, BrainCircuit, Plus, Save, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  api, type EvalResult, type RadarProfile, type RadarTag, type RadarVersion, type SimulateResult,
+  Beaker, BrainCircuit, Download, History, LayoutTemplate, Plus, Save, Sparkles, Swords, Target, Trash2, Upload, Wand2,
+} from 'lucide-react';
+import {
+  api, type EvalResult, type RadarMode, type RadarProfile, type RadarTag, type RadarTemplate, type RadarVersion, type ReplayResult, type SimulateResult,
 } from '../api/client';
 import {
-  Badge, CardHeader, EmptyState, ErrorState, FieldLabel, HelpTip, Loading, Panel, SectionTitle,
+  Badge, CardHeader, EmptyState, ErrorState, FieldLabel, HelpTip, Loading, Modal, Panel, SectionTitle,
   Select, SpinnerButton, Toggle, ToggleRow,
 } from '../components/ui';
 import { useI18n, LANGUAGES } from '../i18n';
@@ -27,6 +29,7 @@ const EMPTY_RADAR: Partial<RadarProfile> = {
 
 export default function RadarView() {
   const { t, language } = useI18n();
+  const isRu = language === 'ru';
   const copy = useMemo(() => getUICopy(language), [language]);
   const { settings, refreshSetup } = useApp();
   const [radars, setRadars] = useState<RadarProfile[]>([]);
@@ -35,10 +38,16 @@ export default function RadarView() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [simTab, setSimTab] = useState<'single' | 'replay'>('single');
   const [simMessage, setSimMessage] = useState('');
   const [useLLM, setUseLLM] = useState(true);
   const [simResult, setSimResult] = useState<SimulateResult | null>(null);
+  const [replayResult, setReplayResult] = useState<ReplayResult | null>(null);
   const [simBusy, setSimBusy] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templates, setTemplates] = useState<RadarTemplate[]>([]);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const [newTag, setNewTag] = useState('');
   const [newTagKind, setNewTagKind] = useState<'root' | 'live'>('root');
   const [stopText, setStopText] = useState('');
@@ -197,6 +206,69 @@ export default function RadarView() {
     }
   };
 
+  const openTemplates = async () => {
+    setTemplatesOpen(true);
+    if (templates.length === 0) {
+      try {
+        setTemplates(await api.listRadarTemplates());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
+
+  const applyTemplate = (tpl: RadarTemplate) => {
+    setDraft((current) => ({
+      ...current,
+      name: isRu ? tpl.name_ru : tpl.name,
+      mode: tpl.mode,
+      description: isRu ? tpl.description_ru : tpl.description,
+      case_studies: isRu ? tpl.case_studies_ru : tpl.case_studies,
+      target_languages: tpl.target_languages,
+      tags: tpl.tags,
+      stop_phrases: tpl.stop_phrases,
+    }));
+    setStopText(tpl.stop_phrases.join('\n'));
+    setTemplatesOpen(false);
+    setNotice(isRu ? `Шаблон «${tpl.name_ru}» загружен — нажмите «Сохранить».` : `Template "${tpl.name}" loaded — click Save.`);
+  };
+
+  const runReplay = async () => {
+    if (!draft.id) {
+      setError(copy.simSaveFirst);
+      return;
+    }
+    setSimBusy(true);
+    setError('');
+    try {
+      setReplayResult(await api.replayRadar(draft.id, 100));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSimBusy(false);
+    }
+  };
+
+  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      await api.importRadar(parsed);
+      setNotice(isRu ? 'Радар успешно импортирован из JSON!' : 'Radar imported from JSON!');
+      await load();
+      await refreshSetup();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+      if (importInputRef.current) importInputRef.current.value = '';
+    }
+  };
+
   const versionSourceLabel = (src: string) => {
     switch (src) {
       case 'ai_audit':
@@ -221,6 +293,24 @@ export default function RadarView() {
         subtitle={t('radarSubtitle')}
         actions={
           <>
+            <button type="button" className="btn" onClick={() => void openTemplates()} disabled={busy}>
+              <LayoutTemplate className="h-4 w-4 text-accent" /> {isRu ? 'Шаблоны ниш' : 'Templates'}
+            </button>
+            {draft.id && (
+              <a className="btn" href={api.exportRadarURL(draft.id)} download>
+                <Download className="h-4 w-4" /> {isRu ? 'Экспорт' : 'Export'}
+              </a>
+            )}
+            <button type="button" className="btn" onClick={() => importInputRef.current?.click()} disabled={busy}>
+              <Upload className="h-4 w-4" /> {isRu ? 'Импорт' : 'Import'}
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => void handleImportFile(e)}
+            />
             <button type="button" className="btn" onClick={() => void suggest()} disabled={busy}>
               <Sparkles className="h-4 w-4 text-accent" /> {t('suggest')}
             </button>
@@ -232,8 +322,13 @@ export default function RadarView() {
       />
 
       {error && (
-        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+        <p className="mb-4 rounded-xl border border-live/40 bg-live/10 px-4 py-3 text-sm text-live">
           {error}
+        </p>
+      )}
+      {notice && (
+        <p className="mb-4 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-sm text-success">
+          {notice}
         </p>
       )}
 
@@ -275,6 +370,55 @@ export default function RadarView() {
             </div>
           </div>
 
+          {/* Radar Mode: Buyer Intent vs Competitor Watch */}
+          <div>
+            <FieldLabel
+              label={isRu ? 'Режим радара' : 'Radar Mode'}
+              help={
+                isRu
+                  ? '«Прямой спрос» ловит запросы вида «ищу подрядчика». «Боль от конкурентов» перехватывает жалобы на конкурентов и поиски альтернатив.'
+                  : 'Buyer Intent catches direct requests. Competitor Watch captures complaints and alternative requests.'
+              }
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([
+                {
+                  key: 'buyer_intent' as RadarMode,
+                  icon: Target,
+                  title: isRu ? 'Прямой спрос' : 'Buyer Intent',
+                  desc: isRu ? '«Ищу разработчика / дизайнера / подрядчика»' : '"Looking for a developer / agency / tool"',
+                },
+                {
+                  key: 'competitor_watch' as RadarMode,
+                  icon: Swords,
+                  title: isRu ? 'Боль от конкурентов' : 'Competitor Watch',
+                  desc: isRu ? '«Устал от [Сервис], подскажите аналог»' : '"Frustrated with [Competitor], need alternative"',
+                },
+              ]).map((item) => {
+                const Icon = item.icon;
+                const active = (draft.mode || 'buyer_intent') === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, mode: item.key })}
+                    className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-colors ${
+                      active
+                        ? 'border-accent bg-accent/10 text-ink-text'
+                        : 'border-line bg-raised text-muted hover:border-line-strong hover:text-ink-text'
+                    }`}
+                  >
+                    <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-accent' : 'text-muted'}`} />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold">{item.title}</p>
+                      <p className="mt-0.5 text-[11px] text-muted">{item.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Business offer */}
           <div>
             <FieldLabel label={copy.offerLabel} help={copy.help.radarOffer} />
@@ -283,6 +427,28 @@ export default function RadarView() {
               value={draft.description ?? ''}
               onChange={(event) => setDraft({ ...draft, description: event.target.value })}
               placeholder={copy.offerPlaceholder}
+            />
+          </div>
+
+          {/* Case studies for Icebreaker v2 */}
+          <div>
+            <FieldLabel
+              label={isRu ? 'Мои кейсы и цифры (для Icebreaker v2)' : 'My Case Studies & Proof Points (Icebreaker v2)'}
+              help={
+                isRu
+                  ? '2–3 коротких факта с цифрами. ИИ будет мягко вплетать релевантный кейс в первое сообщение клиенту, чтобы повысить отклик.'
+                  : '2–3 concise proof points with numbers. AI weaves a relevant case study into personalized outreach drafts.'
+              }
+            />
+            <textarea
+              className="field min-h-20 resize-y"
+              value={draft.case_studies ?? ''}
+              onChange={(event) => setDraft({ ...draft, case_studies: event.target.value })}
+              placeholder={
+                isRu
+                  ? 'Например: Запустили 12 SaaS MVP за 3 недели; снизили цену лида на 42% через Telegram Ads.'
+                  : 'e.g. Launched 12 SaaS MVPs in 3 weeks; cut B2B CPL by 42%.'
+              }
             />
           </div>
 
@@ -444,30 +610,108 @@ export default function RadarView() {
         </Panel>
 
         <div className="space-y-5">
-          {/* Sandbox Dry-Run Simulator */}
+          {/* Sandbox Dry-Run Simulator + Replay Mode */}
           <Panel className="p-5">
             <CardHeader
               icon={<Beaker className="h-4 w-4 text-sky" />}
               title={copy.simTitle}
               help={copy.help.simulator}
+              action={
+                <div className="inline-flex rounded-lg border border-line bg-raised p-0.5">
+                  <button
+                    type="button"
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                      simTab === 'single' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink-text'
+                    }`}
+                    onClick={() => setSimTab('single')}
+                  >
+                    {isRu ? 'Фраза' : 'Single'}
+                  </button>
+                  <button
+                    type="button"
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold ${
+                      simTab === 'replay' ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink-text'
+                    }`}
+                    onClick={() => setSimTab('replay')}
+                  >
+                    {isRu ? 'Replay (100)' : 'Replay (100)'}
+                  </button>
+                </div>
+              }
             />
-            <textarea
-              className="field min-h-28 resize-y"
-              value={simMessage}
-              onChange={(event) => setSimMessage(event.target.value)}
-              placeholder={copy.simPlaceholder}
-            />
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs font-medium text-slate-300">
-                <Toggle checked={useLLM} onChange={setUseLLM} label={copy.simUseLLM} />
-                <span>{copy.simUseLLM}</span>
-                <HelpTip text={copy.help.simulatorLLM} />
+            {simTab === 'single' ? (
+              <>
+                <textarea
+                  className="field min-h-28 resize-y"
+                  value={simMessage}
+                  onChange={(event) => setSimMessage(event.target.value)}
+                  placeholder={copy.simPlaceholder}
+                />
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-xs font-medium text-ink-text/80">
+                    <Toggle checked={useLLM} onChange={setUseLLM} label={copy.simUseLLM} />
+                    <span>{copy.simUseLLM}</span>
+                    <HelpTip text={copy.help.simulatorLLM} />
+                  </div>
+                  <SpinnerButton loading={simBusy} onClick={() => void simulate()} className="btn-primary">
+                    <BrainCircuit className="h-4 w-4" /> {t('runTest')}
+                  </SpinnerButton>
+                </div>
+                {simResult && <SimulationResult result={simResult} />}
+              </>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs leading-relaxed text-muted">
+                  {isRu
+                    ? 'Прогоните текущий конфиг Радара по последним 100 реальным сообщениям из ваших чатов: сразу увидите, что бы он поймал и сколько токенов ИИ сэкономил.'
+                    : 'Run your current Radar config against the last 100 real messages from your chats to see matches and estimated LLM tokens saved.'}
+                </p>
+                <SpinnerButton loading={simBusy} onClick={() => void runReplay()} className="btn-primary w-full">
+                  <History className="h-4 w-4" /> {isRu ? 'Прогнать по истории чатов' : 'Run Replay on Real Messages'}
+                </SpinnerButton>
+                {replayResult && (
+                  <div className="space-y-2.5 rounded-xl border border-line bg-bg/70 p-3.5 text-xs">
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="rounded-lg border border-line bg-raised p-2">
+                        <p className="text-[11px] text-muted">{isRu ? 'Всего' : 'Total'}</p>
+                        <p className="mono text-base font-bold text-ink-text">{replayResult.total_messages}</p>
+                      </div>
+                      <div className="rounded-lg border border-line bg-raised p-2">
+                        <p className="text-[11px] text-muted">{isRu ? 'Прошло' : 'Passed'}</p>
+                        <p className="mono text-base font-bold text-accent">{replayResult.passed_count}</p>
+                      </div>
+                      <div className="rounded-lg border border-line bg-raised p-2">
+                        <p className="text-[11px] text-muted">{isRu ? 'Сэкономлено' : 'Tokens saved'}</p>
+                        <p className="mono text-base font-bold text-success">~{replayResult.est_tokens_saved}</p>
+                      </div>
+                    </div>
+                    {replayResult.matches.length === 0 ? (
+                      <p className="text-center text-muted">
+                        {replayResult.total_messages === 0
+                          ? isRu
+                            ? 'История сообщений пока пуста — подключите Telegram-аккаунт и чаты.'
+                            : 'No recent messages captured yet — connect a Telegram account and chats.'
+                          : isRu
+                            ? 'Ни одно сообщение не прошло фильтр Tier-0.'
+                            : 'No messages passed Tier-0.'}
+                      </p>
+                    ) : (
+                      <div className="max-h-56 space-y-2 overflow-y-auto pr-1">
+                        {replayResult.matches.slice(0, 15).map((m, idx) => (
+                          <div key={idx} className="rounded-lg border border-line bg-raised p-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-semibold text-ink-text">{m.chat_title || 'Chat'}</span>
+                              <Badge tone="mint">{m.tier0_score.toFixed(1)}</Badge>
+                            </div>
+                            <p className="mt-1 line-clamp-2 text-muted">{m.text}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <SpinnerButton loading={simBusy} onClick={() => void simulate()} className="btn-primary">
-                <BrainCircuit className="h-4 w-4" /> {t('runTest')}
-              </SpinnerButton>
-            </div>
-            {simResult && <SimulationResult result={simResult} />}
+            )}
           </Panel>
 
           {/* Version History */}
@@ -500,6 +744,40 @@ export default function RadarView() {
           </Panel>
         </div>
       </div>
+
+      {/* Radar Templates Modal */}
+      <Modal
+        open={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        title={isRu ? 'Готовые шаблоны ниш (запуск за 30 сек)' : 'Ready-Made Niche Templates'}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {templates.map((tpl) => (
+            <button
+              key={tpl.id}
+              type="button"
+              onClick={() => applyTemplate(tpl)}
+              className="flex flex-col rounded-xl border border-line bg-raised p-4 text-left transition-colors hover:border-accent"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-ink-text">
+                  {isRu ? tpl.name_ru : tpl.name}
+                </span>
+                <Badge tone={tpl.mode === 'competitor_watch' ? 'amber' : 'mint'}>
+                  {tpl.mode === 'competitor_watch'
+                    ? isRu
+                      ? 'Конкуренты'
+                      : 'Competitors'
+                    : `${tpl.tags.length} ${isRu ? 'фраз' : 'tags'}`}
+                </Badge>
+              </div>
+              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                {isRu ? tpl.description_ru : tpl.description}
+              </p>
+            </button>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }

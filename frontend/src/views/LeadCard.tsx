@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Check, ChevronDown, Copy, ExternalLink, Flag, MessageCircle, Sparkles, UserRound,
+  BellRing, Check, ChevronDown, Copy, ExternalLink, Flag, MessageCircle, Send, Sparkles, UserRound, UserX,
 } from 'lucide-react';
-import { api, type Lead, type LeadStatus } from '../api/client';
+import { api, type CRMStage, type Lead, type LeadStatus } from '../api/client';
 import { Badge, HelpTip, Select } from '../components/ui';
 import { useI18n } from '../i18n';
 import { getUICopy } from '../i18n/copy';
@@ -22,16 +22,35 @@ const CATEGORY_TONE = {
 
 export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: () => void }) {
   const { t, language } = useI18n();
+  const isRu = language === 'ru';
   const copy = useMemo(() => getUICopy(language), [language]);
   const { settings, navigate } = useApp();
   const [expanded, setExpanded] = useState(false);
   const [icebreakers, setIcebreakers] = useState<string[]>(lead.icebreakers);
   const [icebreakerStyle, setIcebreakerStyle] = useState('consultative');
+  const [crmStage, setCrmStage] = useState<CRMStage>(lead.crm_stage || 'new');
+  const [notes, setNotes] = useState(lead.notes || '');
+  const [followUpAt, setFollowUpAt] = useState(lead.followup_at || '');
+  const [draftSavedIdx, setDraftSavedIdx] = useState<number | null>(null);
+  const [authorMuted, setAuthorMuted] = useState(Boolean(lead.author_muted));
   const [busy, setBusy] = useState(false);
   const [learnStops, setLearnStops] = useState(true);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [viewed, setViewed] = useState(Boolean(lead.viewed_at));
+
+  const crmOptions: { value: CRMStage; label: string }[] = useMemo(
+    () => [
+      { value: 'new', label: isRu ? 'Новый' : 'New' },
+      { value: 'contacted', label: isRu ? 'Написал' : 'Contacted' },
+      { value: 'in_dialog', label: isRu ? 'Диалог' : 'In dialog' },
+      { value: 'call_booked', label: isRu ? 'Созвон / КП' : 'Call / Proposal' },
+      { value: 'won', label: isRu ? 'Сделка' : 'Won' },
+      { value: 'lost', label: isRu ? 'Отказ' : 'Lost' },
+    ],
+    [isRu],
+  );
 
   const profileLink = buildProfileLink(lead);
   const messageLink = buildMessageLink(lead);
@@ -139,6 +158,75 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
     }
   };
 
+  const saveCRM = async (patch: { crm_stage?: CRMStage; notes?: string; followup_hours?: number; clear_followup?: boolean }) => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await api.leadCRM(lead.id, {
+        crm_stage: patch.crm_stage ?? crmStage,
+        notes: patch.notes ?? notes,
+        followup_hours: patch.followup_hours,
+        clear_followup: patch.clear_followup,
+      });
+      setCrmStage(updated.crm_stage || 'new');
+      setNotes(updated.notes || '');
+      setFollowUpAt(updated.followup_at || '');
+      if (patch.followup_hours) {
+        setNotice(isRu ? `Напоминание поставлено на +${patch.followup_hours}ч` : `Follow-up set for +${patch.followup_hours}h`);
+      } else {
+        setNotice(isRu ? 'CRM сохранена' : 'CRM updated');
+      }
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveDraftToTelegram = async (text: string, idx: number) => {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api.leadDraft(lead.id, text);
+      setDraftSavedIdx(idx);
+      setNotice(
+        isRu
+          ? 'Черновик сохранён прямо в диалог с клиентом в Telegram! Откройте чат и нажмите Enter.'
+          : 'Draft saved straight to the client DM in Telegram! Open the chat and press Enter.',
+      );
+      setTimeout(() => setDraftSavedIdx(null), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleMuteAuthor = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await api.leadMuteAuthor(lead.id, !authorMuted);
+      setAuthorMuted(res.muted);
+      setNotice(
+        res.muted
+          ? isRu
+            ? 'Автор добавлен в тихий мут — его сообщения больше не будут тратить токены.'
+            : 'Author muted — future messages will be skipped before LLM.'
+          : isRu
+            ? 'Автор разблокирован.'
+            : 'Author unmuted.',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const practice = () => {
     try {
       sessionStorage.setItem('mia_roleplay_lead', String(lead.id));
@@ -167,7 +255,22 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
               {!viewed && <Badge tone="mint">{t('new')}</Badge>}
               <Badge tone={CATEGORY_TONE[lead.category] ?? 'slate'}>{categoryLabel(lead.category)}</Badge>
-              <span className="truncate font-medium text-slate-300">{lead.chat_title || 'Telegram'}</span>
+              {crmStage !== 'new' && (
+                <Badge tone={crmStage === 'won' ? 'mint' : crmStage === 'lost' ? 'rose' : 'cyan'}>
+                  {crmOptions.find((o) => o.value === crmStage)?.label ?? crmStage}
+                </Badge>
+              )}
+              {(lead.author_chats_count ?? 0) > 1 && (
+                <Badge tone="amber">
+                  {isRu ? `Повторный запрос · ${lead.author_chats_count} чата` : `Cross-chat · ${lead.author_chats_count} chats`}
+                </Badge>
+              )}
+              {followUpAt && (
+                <Badge tone="cyan">
+                  <BellRing className="h-3 w-3" /> Follow-up
+                </Badge>
+              )}
+              <span className="truncate font-medium text-ink-text/80">{lead.chat_title || 'Telegram'}</span>
               <span>·</span>
               <span>{lead.lang.toUpperCase()}</span>
               {lead.matched_tags?.slice(0, 3).map((tag) => (
@@ -199,9 +302,23 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
       {expanded && (
         <div className="space-y-3 border-t border-line bg-bg/40 px-4 pb-4 pt-3.5">
           {error && (
-            <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+            <p className="rounded-lg border border-live/40 bg-live/10 px-3 py-2 text-xs text-live">
               {error}
             </p>
+          )}
+          {notice && (
+            <p className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs text-success">
+              {notice}
+            </p>
+          )}
+
+          {lead.reply_context && (
+            <div className="rounded-lg border-l-2 border-accent bg-raised/70 px-3 py-2 text-xs text-muted">
+              <span className="font-semibold text-accent">
+                {isRu ? 'Контекст реплая:' : 'Reply context:'}
+              </span>{' '}
+              <span className="text-ink-text/85">{lead.reply_context}</span>
+            </div>
           )}
 
           {/* Navigation buttons */}
@@ -260,10 +377,83 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
               <Flag className="h-3.5 w-3.5" /> {t('falsePositive')}
             </button>
             <HelpTip text={copy.help.leadFalsePositive} />
+            {lead.author_id > 0 && (
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={busy}
+                onClick={() => void toggleMuteAuthor()}
+                title={isRu ? 'Игнорировать все будущие сообщения этого автора до вызова ИИ' : 'Mute this author before LLM'}
+              >
+                <UserX className="h-3.5 w-3.5 text-warn" />{' '}
+                {authorMuted ? (isRu ? 'Размутить' : 'Unmute') : isRu ? 'Мут автора' : 'Mute author'}
+              </button>
+            )}
             <button type="button" className="btn-sm ml-auto" onClick={practice}>
               <Sparkles className="h-3.5 w-3.5 text-accent" /> {t('practice')}
             </button>
             <HelpTip text={copy.help.leadRoleplay} />
+          </div>
+
+          {/* Mini-CRM & Follow-up */}
+          <div className="rounded-xl border border-line bg-surface p-3.5">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-ink-text">
+                {isRu ? 'Мини-CRM и напоминания' : 'Mini-CRM & Follow-up'}
+              </span>
+              <HelpTip
+                text={
+                  isRu
+                    ? 'Ведите сделку по стадиям и ставьте Follow-up напоминания — бот сам напомнит в Telegram, чтобы горячий клиент не остыл.'
+                    : 'Track deal stages and schedule Follow-up reminders sent directly to your Telegram bot.'
+                }
+              />
+              <Select
+                compact
+                className="w-36"
+                value={crmStage}
+                onChange={(event) => void saveCRM({ crm_stage: event.target.value as CRMStage })}
+                disabled={busy}
+              >
+                {crmOptions.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </Select>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={busy}
+                onClick={() => void saveCRM({ followup_hours: 24 })}
+              >
+                <BellRing className="h-3.5 w-3.5 text-accent" /> +24ч
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={busy}
+                onClick={() => void saveCRM({ followup_hours: 72 })}
+              >
+                <BellRing className="h-3.5 w-3.5 text-sky" /> +3д
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                className="field h-9 text-xs"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={isRu ? 'Заметка по клиенту (бюджет, договорённости)...' : 'Client note (budget, next steps)...'}
+              />
+              <button
+                type="button"
+                className="btn-sm h-9"
+                disabled={busy}
+                onClick={() => void saveCRM({ notes })}
+              >
+                {t('save')}
+              </button>
+            </div>
           </div>
 
           {/* Icebreaker */}
@@ -299,7 +489,25 @@ export default function LeadCard({ lead, onChanged }: { lead: Lead; onChanged: (
                     key={`${index}-${draft.slice(0, 12)}`}
                     className="flex items-start gap-2 rounded-lg border border-line bg-raised/70 p-2.5"
                   >
-                    <p className="flex-1 text-xs leading-relaxed text-slate-200">{draft}</p>
+                    <p className="flex-1 text-xs leading-relaxed text-ink-text/90">{draft}</p>
+                    <button
+                      type="button"
+                      className="btn-primary btn-sm h-7 px-2 text-[11px]"
+                      disabled={busy || !lead.author_username}
+                      onClick={() => void saveDraftToTelegram(draft, index)}
+                      title={
+                        lead.author_username
+                          ? isRu
+                            ? 'Сохранить этот текст как черновик (Draft) прямо в диалог с клиентом в Telegram'
+                            : 'Save as a native Telegram DM draft (zero spam risk)'
+                          : isRu
+                            ? 'У автора нет @username'
+                            : 'Lead has no @username'
+                      }
+                    >
+                      <Send className="h-3 w-3" />{' '}
+                      {draftSavedIdx === index ? (isRu ? 'В черновике!' : 'Saved!') : isRu ? 'В черновик TG' : 'TG Draft'}
+                    </button>
                     <button
                       type="button"
                       className="btn-sm h-7 w-7 p-0"

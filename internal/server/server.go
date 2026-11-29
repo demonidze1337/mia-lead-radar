@@ -39,6 +39,7 @@ type Deps struct {
 	LLM       llm.Provider
 	Pipeline  PipelineController
 	Telegram  *telegram.MTProtoClient
+	Accounts  *telegram.AccountPool
 	Scout     *telegram.Scout
 	Hardware  domain.HardwareProfile
 	Debug     bool
@@ -111,8 +112,12 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.authWrap(s.handlePutSettings))
 
 	mux.HandleFunc("GET /api/radars", s.authWrap(s.handleListRadars))
+	mux.HandleFunc("GET /api/radars/templates", s.authWrap(s.handleRadarTemplates))
 	mux.HandleFunc("POST /api/radars", s.authWrap(s.handleCreateRadar))
+	mux.HandleFunc("POST /api/radars/import", s.authWrap(s.handleRadarImport))
 	mux.HandleFunc("PUT /api/radars/{id}", s.authWrap(s.handleUpdateRadar))
+	mux.HandleFunc("GET /api/radars/{id}/export", s.authWrap(s.handleRadarExport))
+	mux.HandleFunc("POST /api/radars/{id}/replay", s.authWrap(s.handleRadarReplay))
 	mux.HandleFunc("GET /api/radars/{id}/versions", s.authWrap(s.handleRadarVersions))
 	mux.HandleFunc("POST /api/radars/suggest", s.authWrap(s.handleRadarSuggest))
 	mux.HandleFunc("POST /api/radars/simulate", s.authWrap(s.handleRadarSimulate))
@@ -120,15 +125,25 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/leads", s.authWrap(s.handleListLeads))
 	mux.HandleFunc("GET /api/leads/export", s.authWrap(s.handleExportLeads))
 	mux.HandleFunc("PATCH /api/leads/{id}/status", s.authWrap(s.handleLeadStatus))
+	mux.HandleFunc("PATCH /api/leads/{id}/crm", s.authWrap(s.handleLeadCRM))
 	mux.HandleFunc("POST /api/leads/{id}/view", s.authWrap(s.handleLeadViewed))
 	mux.HandleFunc("POST /api/leads/{id}/profile-opened", s.authWrap(s.handleLeadProfileOpened))
 	mux.HandleFunc("POST /api/leads/{id}/false-positive", s.authWrap(s.handleLeadFalsePositive))
 	mux.HandleFunc("POST /api/leads/{id}/icebreaker", s.authWrap(s.handleLeadIcebreaker))
+	mux.HandleFunc("POST /api/leads/{id}/draft", s.authWrap(s.handleLeadDraft))
+	mux.HandleFunc("POST /api/leads/{id}/mute-author", s.authWrap(s.handleLeadMuteAuthor))
 
 	mux.HandleFunc("GET /api/chats", s.authWrap(s.handleListChats))
 	mux.HandleFunc("POST /api/chats/import-dialogs", s.authWrap(s.handleImportDialogs))
 	mux.HandleFunc("POST /api/chats/enqueue", s.authWrap(s.handleEnqueueLinks))
+	mux.HandleFunc("POST /api/chats/pause-noisy", s.authWrap(s.handleChatsPauseNoisy))
+	mux.HandleFunc("POST /api/chats/{id}/pause", s.authWrap(s.handleChatPause))
 	mux.HandleFunc("GET /api/accounts", s.authWrap(s.handleListAccounts))
+	mux.HandleFunc("GET /api/accounts/credentials", s.authWrap(s.handleAccountCredentials))
+	mux.HandleFunc("POST /api/accounts/connect/start", s.authWrap(s.handleAccountConnectStart))
+	mux.HandleFunc("POST /api/accounts/connect/code", s.authWrap(s.handleAccountConnectCode))
+	mux.HandleFunc("POST /api/accounts/connect/password", s.authWrap(s.handleAccountConnectPassword))
+	mux.HandleFunc("GET /api/accounts/connect/status", s.authWrap(s.handleAccountConnectStatus))
 	mux.HandleFunc("POST /api/accounts/{id}/clear-flood", s.authWrap(s.handleClearFlood))
 	mux.HandleFunc("DELETE /api/accounts/{id}", s.authWrap(s.handleDeleteAccount))
 	mux.HandleFunc("GET /api/pipeline/stats", s.authWrap(s.handlePipelineStats))

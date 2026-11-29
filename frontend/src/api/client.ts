@@ -2,6 +2,8 @@ export type HardwareTier = 'weak' | 'balanced' | 'workstation' | 'byok';
 export type ChatStatus = 'queued' | 'validating' | 'joined' | 'requires_approval' | 'bad' | 'banned' | 'skipped';
 export type LeadCategory = 'trash' | 'doubtful' | 'potential' | 'clear';
 export type LeadStatus = 'new' | 'in_progress' | 'replied' | 'closed' | 'false_positive' | 'hidden';
+export type CRMStage = 'new' | 'contacted' | 'in_dialog' | 'call_booked' | 'won' | 'lost';
+export type RadarMode = 'buyer_intent' | 'competitor_watch';
 export type RadarTagKind = 'root' | 'live';
 
 export interface HardwareProfile {
@@ -42,6 +44,14 @@ export interface RuntimeSettings {
   noise_trash_threshold_pct: number;
   webhook_url?: string;
   setup_completed: boolean;
+  telegram_app_id?: number;
+  telegram_app_hash?: string;
+  quiet_hours_enabled?: boolean;
+  quiet_start_hour?: number;
+  quiet_end_hour?: number;
+  quiet_bypass_score?: number;
+  digest_enabled?: boolean;
+  digest_hour?: number;
 }
 
 export interface HardwarePreset {
@@ -70,6 +80,8 @@ export interface RadarProfile {
   id: number;
   name: string;
   description: string;
+  mode?: RadarMode;
+  case_studies?: string;
   tags: RadarTag[];
   target_languages: string[];
   stop_phrases: string[];
@@ -114,6 +126,14 @@ export interface Lead {
   score: number;
   category: LeadCategory;
   status: LeadStatus;
+  crm_stage?: CRMStage;
+  notes?: string;
+  followup_at?: string;
+  followup_sent?: boolean;
+  reply_context?: string;
+  author_lead_count?: number;
+  author_chats_count?: number;
+  author_muted?: boolean;
   reason: string;
   matched_tags: string[];
   tier0_score: number;
@@ -154,8 +174,46 @@ export interface Chat {
   last_scanned_at?: string;
   next_retry_at?: string;
   error_reason?: string;
+  messages_scanned?: number;
+  leads_found?: number;
+  false_leads_count?: number;
+  is_paused?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface RadarTemplate {
+  id: string;
+  name: string;
+  name_ru: string;
+  category: string;
+  mode: RadarMode;
+  description: string;
+  description_ru: string;
+  case_studies: string;
+  case_studies_ru: string;
+  target_languages: string[];
+  tags: RadarTag[];
+  stop_phrases: string[];
+}
+
+export interface ReplayMatch {
+  chat_title: string;
+  author_name: string;
+  text: string;
+  passed: boolean;
+  tier0_score: number;
+  matched_tags: string[];
+  reason?: string;
+  created_at: string;
+}
+
+export interface ReplayResult {
+  total_messages: number;
+  passed_count: number;
+  rejected_count: number;
+  est_tokens_saved: number;
+  matches: ReplayMatch[];
 }
 
 export interface TelegramAccount {
@@ -481,6 +539,12 @@ export const api = {
     chat_id?: number;
     msg_id?: number;
   }) => request<SimulateResult>('/api/radars/simulate', json('POST', payload)),
+  listRadarTemplates: () => request<RadarTemplate[]>('/api/radars/templates'),
+  replayRadar: (id: number, limit = 100) =>
+    request<ReplayResult>(`/api/radars/${id}/replay?limit=${limit}`, json('POST', {})),
+  exportRadarURL: (id: number) => `/api/radars/${id}/export`,
+  importRadar: (payload: Record<string, unknown>) =>
+    request<RadarProfile>('/api/radars/import', json('POST', payload)),
 
   listLeads: (params: Record<string, string | number | boolean | undefined>) => {
     const query = new URLSearchParams();
@@ -491,10 +555,18 @@ export const api = {
   },
   leadStatus: (id: number, status: LeadStatus) =>
     request<Lead>(`/api/leads/${id}/status`, json('PATCH', { status })),
+  leadCRM: (
+    id: number,
+    payload: { crm_stage?: CRMStage; notes?: string; followup_hours?: number; clear_followup?: boolean },
+  ) => request<Lead>(`/api/leads/${id}/crm`, json('PATCH', payload)),
+  leadDraft: (id: number, message: string) =>
+    request<{ saved: boolean; username: string }>(`/api/leads/${id}/draft`, json('POST', { message })),
+  leadMuteAuthor: (id: number, muted: boolean) =>
+    request<{ author_id: number; muted: boolean }>(`/api/leads/${id}/mute-author`, json('POST', { muted })),
   leadViewed: (id: number) => request<unknown>(`/api/leads/${id}/view`, json('POST', {})),
   leadProfileOpened: (id: number) => request<unknown>(`/api/leads/${id}/profile-opened`, json('POST', {})),
   leadFalsePositive: (id: number, learnStopWords: boolean) =>
-    request<unknown>(`/api/leads/${id}/false-positive`, json('POST', { learn_stop_words: learnStopWords })),
+    request<{ status: string; author_muted?: boolean }>(`/api/leads/${id}/false-positive`, json('POST', { learn_stop_words: learnStopWords })),
   leadIcebreaker: (id: number, style: string) =>
     request<IcebreakerResult>(`/api/leads/${id}/icebreaker`, json('POST', { style })),
   exportLeadsURL: (format: 'csv' | 'json', radarId?: number) =>
@@ -510,7 +582,24 @@ export const api = {
   importDialogs: () => request<{ imported: number }>('/api/chats/import-dialogs', json('POST', {})),
   enqueueLinks: (links: string[]) =>
     request<{ inserted: number }>('/api/chats/enqueue', json('POST', { links })),
+  setChatPaused: (id: number, paused: boolean) =>
+    request<Chat>(`/api/chats/${id}/pause`, json('POST', { paused })),
+  pauseNoisyChats: (minMessages = 100) =>
+    request<{ paused: number }>('/api/chats/pause-noisy', json('POST', { min_messages: minMessages })),
   listAccounts: () => request<TelegramAccount[]>('/api/accounts'),
+  accountCredentials: () => request<{ configured: boolean; app_id: number }>('/api/accounts/credentials'),
+  connectAccountStart: (payload: {
+    method: 'qr' | 'phone';
+    phone?: string;
+    label?: string;
+    app_id?: number;
+    app_hash?: string;
+  }) => request<AuthSessionState>('/api/accounts/connect/start', json('POST', payload)),
+  connectAccountCode: (code: string) =>
+    request<AuthSessionState>('/api/accounts/connect/code', json('POST', { code })),
+  connectAccountPassword: (password: string) =>
+    request<AuthSessionState>('/api/accounts/connect/password', json('POST', { password })),
+  connectAccountStatus: () => request<AuthSessionState>('/api/accounts/connect/status'),
   clearFlood: (id: number) => request<unknown>(`/api/accounts/${id}/clear-flood`, json('POST', {})),
   deleteAccount: (id: number) => request<unknown>(`/api/accounts/${id}`, { method: 'DELETE' }),
   pipelineStats: () => request<PipelineStats>('/api/pipeline/stats'),

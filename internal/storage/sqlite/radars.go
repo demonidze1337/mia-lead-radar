@@ -11,7 +11,7 @@ import (
 	"github.com/demonidze1337/mia-lead-radar/internal/storage"
 )
 
-const radarColumns = `id, name, description, tags_json, target_languages_json, stop_phrases_json,
+const radarColumns = `id, name, description, mode, case_studies, tags_json, target_languages_json, stop_phrases_json,
 	learned_stop_words_json, allow_hr_vacancies, allow_partnerships, quality_score, quality_notes,
 	version, is_active, created_at, updated_at`
 
@@ -47,12 +47,15 @@ func (s *SQLiteStore) CreateRadar(ctx context.Context, radar domain.RadarProfile
 		if err != nil {
 			return err
 		}
+		if radar.Mode == "" {
+			radar.Mode = domain.RadarModeBuyerIntent
+		}
 		res, err := bound.exec.ExecContext(ctx, `INSERT INTO radars(
-			name, description, tags_json, target_languages_json, stop_phrases_json, learned_stop_words_json,
+			name, description, mode, case_studies, tags_json, target_languages_json, stop_phrases_json, learned_stop_words_json,
 			allow_hr_vacancies, allow_partnerships, quality_score, quality_notes, version, is_active,
 			created_at, updated_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			radar.Name, radar.Description, tags, languages, stops, learned,
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			radar.Name, radar.Description, string(radar.Mode), radar.CaseStudies, tags, languages, stops, learned,
 			boolToInt(radar.AllowHRVacancies), boolToInt(radar.AllowPartnerships),
 			radar.QualityScore, radar.QualityNotes, radar.Version, boolToInt(radar.IsActive),
 			formatTime(radar.CreatedAt), formatTime(radar.UpdatedAt))
@@ -110,12 +113,18 @@ func (s *SQLiteStore) UpdateRadar(ctx context.Context, radar domain.RadarProfile
 		if err != nil {
 			return err
 		}
+		if radar.Mode == "" {
+			radar.Mode = existing.Mode
+		}
+		if radar.Mode == "" {
+			radar.Mode = domain.RadarModeBuyerIntent
+		}
 		res, err := bound.exec.ExecContext(ctx, `UPDATE radars SET
-			name = ?, description = ?, tags_json = ?, target_languages_json = ?, stop_phrases_json = ?,
+			name = ?, description = ?, mode = ?, case_studies = ?, tags_json = ?, target_languages_json = ?, stop_phrases_json = ?,
 			learned_stop_words_json = ?, allow_hr_vacancies = ?, allow_partnerships = ?,
 			quality_score = ?, quality_notes = ?, version = ?, is_active = ?, updated_at = ?
 			WHERE id = ?`,
-			radar.Name, radar.Description, tags, languages, stops, learned,
+			radar.Name, radar.Description, string(radar.Mode), radar.CaseStudies, tags, languages, stops, learned,
 			boolToInt(radar.AllowHRVacancies), boolToInt(radar.AllowPartnerships),
 			radar.QualityScore, radar.QualityNotes, radar.Version, boolToInt(radar.IsActive),
 			formatTime(radar.UpdatedAt), radar.ID)
@@ -304,12 +313,16 @@ func (s *SQLiteStore) AddLearnedStopWords(ctx context.Context, radarID int64, wo
 
 func scanRadar(row scanner) (domain.RadarProfile, error) {
 	var radar domain.RadarProfile
-	var tagsRaw, languagesRaw, stopsRaw, learnedRaw, createdRaw, updatedRaw string
+	var modeRaw, tagsRaw, languagesRaw, stopsRaw, learnedRaw, createdRaw, updatedRaw string
 	var allowHR, allowPartnerships, active int
-	if err := row.Scan(&radar.ID, &radar.Name, &radar.Description, &tagsRaw, &languagesRaw,
+	if err := row.Scan(&radar.ID, &radar.Name, &radar.Description, &modeRaw, &radar.CaseStudies, &tagsRaw, &languagesRaw,
 		&stopsRaw, &learnedRaw, &allowHR, &allowPartnerships, &radar.QualityScore,
 		&radar.QualityNotes, &radar.Version, &active, &createdRaw, &updatedRaw); err != nil {
 		return domain.RadarProfile{}, err
+	}
+	radar.Mode = domain.RadarMode(modeRaw)
+	if radar.Mode == "" {
+		radar.Mode = domain.RadarModeBuyerIntent
 	}
 	var err error
 	if radar.Tags, err = unmarshalTags(tagsRaw); err != nil {

@@ -114,6 +114,8 @@ type IncomingMessage struct {
 	ChatUsername    string          `json:"chat_username,omitempty"`
 	ChatType        domain.ChatType `json:"chat_type"`
 	MsgID           int             `json:"msg_id"`
+	ReplyToMsgID    int             `json:"reply_to_msg_id,omitempty"`
+	ReplyContext    string          `json:"reply_context,omitempty"`
 	AuthorID        int64           `json:"author_id"`
 	AuthorUsername  string          `json:"author_username,omitempty"`
 	AuthorName      string          `json:"author_name"`
@@ -141,6 +143,7 @@ type AccountTransport interface {
 	ReadHistory(ctx context.Context, tgChatID, accessHash int64, maxID int) error
 	PressButton(ctx context.Context, tgChatID, accessHash int64, msgID int, callbackData []byte) error
 	SendReply(ctx context.Context, tgChatID, accessHash int64, replyToMsgID int, text string) error
+	SaveDraft(ctx context.Context, username string, tgUserID int64, message string) error
 	DownloadMessageImage(ctx context.Context, tgChatID, accessHash int64, msgID int) (string, error)
 }
 

@@ -14,8 +14,9 @@ import (
 )
 
 const leadColumns = `id, radar_id, chat_id, tg_chat_id, chat_title, chat_username, msg_id, msg_link,
-	author_id, author_username, author_name, text, lang, score, category, status, reason,
-	matched_tags_json, tier0_score, llm_model, icebreakers_json, viewed_at, profile_opened_at,
+	author_id, author_username, author_name, text, lang, score, category, status, crm_stage,
+	notes, followup_at, followup_sent, reply_context, author_lead_count, author_chats_count,
+	reason, matched_tags_json, tier0_score, llm_model, icebreakers_json, viewed_at, profile_opened_at,
 	icebreaker_count, saved_time_seconds, created_at, updated_at`
 
 // SaveLead inserts a lead idempotently. A duplicate (tg_chat_id, msg_id) returns
@@ -46,16 +47,28 @@ func (s *SQLiteStore) SaveLead(ctx context.Context, lead domain.Lead) (domain.Le
 		if err != nil {
 			return err
 		}
+		if lead.CRMStage == "" {
+			lead.CRMStage = domain.CRMStageNew
+		}
+		if lead.AuthorLeadCount <= 0 {
+			lead.AuthorLeadCount = 1
+		}
+		if lead.AuthorChatsCount <= 0 {
+			lead.AuthorChatsCount = 1
+		}
 		res, err := bound.exec.ExecContext(ctx, `INSERT INTO leads(
 			radar_id, chat_id, tg_chat_id, chat_title, chat_username, msg_id, msg_link,
-			author_id, author_username, author_name, text, lang, score, category, status, reason,
-			matched_tags_json, tier0_score, llm_model, icebreakers_json, viewed_at, profile_opened_at,
+			author_id, author_username, author_name, text, lang, score, category, status, crm_stage,
+			notes, followup_at, followup_sent, reply_context, author_lead_count, author_chats_count,
+			reason, matched_tags_json, tier0_score, llm_model, icebreakers_json, viewed_at, profile_opened_at,
 			icebreaker_count, saved_time_seconds, created_at, updated_at)
-			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(tg_chat_id, msg_id) DO NOTHING`,
 			lead.RadarID, lead.ChatID, lead.TGChatID, lead.ChatTitle, lead.ChatUsername, lead.MsgID,
 			lead.MsgLink, lead.AuthorID, lead.AuthorUsername, lead.AuthorName, lead.Text, lead.Lang,
-			lead.Score, string(lead.Category), string(lead.Status), lead.Reason, matchedTags,
+			lead.Score, string(lead.Category), string(lead.Status), string(lead.CRMStage),
+			lead.Notes, formatTimePtr(lead.FollowUpAt), boolToInt(lead.FollowUpSent), lead.ReplyContext,
+			lead.AuthorLeadCount, lead.AuthorChatsCount, lead.Reason, matchedTags,
 			lead.Tier0Score, lead.LLMModel, icebreakers, formatTimePtr(lead.ViewedAt),
 			formatTimePtr(lead.ProfileOpenedAt), lead.IcebreakerCount, lead.SavedTimeSeconds,
 			formatTime(lead.CreatedAt), formatTime(lead.UpdatedAt))
@@ -159,6 +172,14 @@ func buildLeadWhere(filter storage.LeadFilter) (string, []any) {
 		}
 		clauses = append(clauses, "category IN ("+strings.Join(placeholders, ",")+")")
 	}
+	if len(filter.CRMStages) > 0 {
+		placeholders := make([]string, len(filter.CRMStages))
+		for i, stage := range filter.CRMStages {
+			placeholders[i] = "?"
+			args = append(args, string(stage))
+		}
+		clauses = append(clauses, "crm_stage IN ("+strings.Join(placeholders, ",")+")")
+	}
 	if filter.Query != "" {
 		pattern := "%" + escapeLike(filter.Query) + "%"
 		clauses = append(clauses, `(text LIKE ? ESCAPE '\' OR author_name LIKE ? ESCAPE '\' OR author_username LIKE ? ESCAPE '\' OR chat_title LIKE ? ESCAPE '\')`)
@@ -242,20 +263,84 @@ func (s *SQLiteStore) AppendLeadIcebreaker(ctx context.Context, id int64, text s
 	return nil
 }
 
+func (s *SQLiteStore) UpdateLeadCRM(ctx context.Context, id int64, stage domain.CRMStage, notes string, followUpAt *time.Time) (domain.Lead, error) {
+	if stage == "" {
+		stage = domain.CRMStageNew
+	}
+	res, err := s.exec.ExecContext(ctx, `UPDATE leads SET
+		crm_stage = ?,
+		notes = ?,
+		followup_at = ?,
+		followup_sent = CASE WHEN ? IS NOT NULL THEN 0 ELSE followup_sent END,
+		updated_at = ?
+		WHERE id = ?`,
+		string(stage), notes, formatTimePtr(followUpAt), formatTimePtr(followUpAt), formatTime(nowUTC()), id)
+	if err != nil {
+		return domain.Lead{}, fmt.Errorf("sqlite: update lead crm: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return domain.Lead{}, fmt.Errorf("sqlite: update lead crm rows: %w", err)
+	}
+	if affected == 0 {
+		return domain.Lead{}, notFound("lead", id)
+	}
+	return s.getLeadByID(ctx, id)
+}
+
+func (s *SQLiteStore) ListDueFollowUps(ctx context.Context, now time.Time, limit int) ([]domain.Lead, error) {
+	rows, err := s.exec.QueryContext(ctx,
+		"SELECT "+leadColumns+" FROM leads WHERE followup_at IS NOT NULL AND followup_sent = 0 AND followup_at <= ? ORDER BY followup_at ASC LIMIT ?",
+		formatTime(now), normalizeLimit(limit, 20))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: list due followups: %w", err)
+	}
+	defer rows.Close()
+	leads := make([]domain.Lead, 0)
+	for rows.Next() {
+		lead, err := scanLead(rows)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: scan due followup: %w", err)
+		}
+		leads = append(leads, lead)
+	}
+	return leads, rows.Err()
+}
+
+func (s *SQLiteStore) MarkFollowUpSent(ctx context.Context, id int64) error {
+	_, err := s.exec.ExecContext(ctx, `UPDATE leads SET followup_sent = 1, updated_at = ? WHERE id = ?`,
+		formatTime(nowUTC()), id)
+	if err != nil {
+		return fmt.Errorf("sqlite: mark followup sent: %w", err)
+	}
+	return nil
+}
+
 func scanLead(row scanner) (domain.Lead, error) {
 	var lead domain.Lead
-	var category, status, tagsRaw, icebreakersRaw, createdRaw, updatedRaw string
-	var viewedAt, profileOpenedAt sql.NullString
+	var category, status, crmStage, tagsRaw, icebreakersRaw, createdRaw, updatedRaw string
+	var viewedAt, profileOpenedAt, followUpAt sql.NullString
+	var followUpSent int
 	if err := row.Scan(&lead.ID, &lead.RadarID, &lead.ChatID, &lead.TGChatID, &lead.ChatTitle,
 		&lead.ChatUsername, &lead.MsgID, &lead.MsgLink, &lead.AuthorID, &lead.AuthorUsername,
-		&lead.AuthorName, &lead.Text, &lead.Lang, &lead.Score, &category, &status, &lead.Reason,
+		&lead.AuthorName, &lead.Text, &lead.Lang, &lead.Score, &category, &status, &crmStage,
+		&lead.Notes, &followUpAt, &followUpSent, &lead.ReplyContext, &lead.AuthorLeadCount,
+		&lead.AuthorChatsCount, &lead.Reason,
 		&tagsRaw, &lead.Tier0Score, &lead.LLMModel, &icebreakersRaw, &viewedAt, &profileOpenedAt,
 		&lead.IcebreakerCount, &lead.SavedTimeSeconds, &createdRaw, &updatedRaw); err != nil {
 		return domain.Lead{}, err
 	}
 	lead.Category = domain.LeadCategory(category)
 	lead.Status = domain.LeadStatus(status)
+	lead.CRMStage = domain.CRMStage(crmStage)
+	if lead.CRMStage == "" {
+		lead.CRMStage = domain.CRMStageNew
+	}
+	lead.FollowUpSent = followUpSent != 0
 	var err error
+	if lead.FollowUpAt, err = timePtrFromNull(followUpAt); err != nil {
+		return domain.Lead{}, fmt.Errorf("parse lead followup_at: %w", err)
+	}
 	if lead.MatchedTags, err = unmarshalStringSlice(tagsRaw); err != nil {
 		return domain.Lead{}, fmt.Errorf("parse lead matched tags: %w", err)
 	}

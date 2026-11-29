@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, Bot, BrainCircuit, KeyRound, Save, Shield, SlidersHorizontal } from 'lucide-react';
+import { Bell, Bot, BrainCircuit, KeyRound, Moon, Save, Shield, SlidersHorizontal, Smartphone } from 'lucide-react';
 import { api, type LLMConfig, type RuntimeSettings } from '../api/client';
 import {
   Badge, CardHeader, FieldLabel, Panel, SectionTitle, Select, SpinnerButton, ToggleRow,
@@ -325,6 +325,91 @@ export default function SettingsView() {
             {t('language')}: {language.toUpperCase()} ·{' '}
             {draft.setup_completed ? copy.setupDone : copy.setupPending}
           </p>
+        </Panel>
+
+        {/* Telegram MTProto API Credentials */}
+        <Panel className="space-y-4 p-5">
+          <CardHeader
+            icon={<Smartphone className="h-4 w-4 text-accent" />}
+            title={language === 'ru' ? 'Telegram API (для gotd юзербота)' : 'Telegram API (for gotd Userbot)'}
+            help={
+              language === 'ru'
+                ? 'Нужны один раз для подключения ваших Telegram-аккаунтов в разделе «Чаты и аккаунты». Получить бесплатно на my.telegram.org/apps.'
+                : 'Required once to connect Telegram userbot accounts in Chats & Accounts. Free at my.telegram.org/apps.'
+            }
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <NumberField
+              label="Telegram API ID"
+              value={draft.telegram_app_id ?? 0}
+              onChange={(value) => setDraft({ ...draft, telegram_app_id: value })}
+            />
+            <div>
+              <FieldLabel label="Telegram API Hash" />
+              <input
+                className="field mono"
+                type="password"
+                value={draft.telegram_app_hash ?? ''}
+                onChange={(event) => setDraft({ ...draft, telegram_app_hash: event.target.value })}
+                placeholder="***"
+              />
+            </div>
+          </div>
+          <a
+            href="https://my.telegram.org/apps"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-block text-xs font-semibold text-sky underline"
+          >
+            {language === 'ru' ? 'Получить API ID и API Hash на my.telegram.org ↗' : 'Get API ID & Hash at my.telegram.org ↗'}
+          </a>
+        </Panel>
+
+        {/* Quiet Hours & Morning Digest */}
+        <Panel className="space-y-4 p-5">
+          <CardHeader
+            icon={<Moon className="h-4 w-4 text-sky" />}
+            title={language === 'ru' ? 'Тихие часы и утренний дайджест' : 'Quiet Hours & Morning Digest'}
+            help={
+              language === 'ru'
+                ? 'В тихие часы Telegram-бот не будит уведомлениями (кроме супер-горячих лидов выше порога), а утром присылает одну сводку.'
+                : 'Suppress non-urgent Telegram alerts during quiet hours and receive a single morning summary instead.'
+            }
+          />
+          <ToggleRow
+            label={language === 'ru' ? 'Включить тихие часы' : 'Enable Quiet Hours'}
+            checked={Boolean(draft.quiet_hours_enabled)}
+            onChange={(value) => setDraft({ ...draft, quiet_hours_enabled: value })}
+          />
+          <div className="grid gap-3 sm:grid-cols-3">
+            <NumberField
+              label={language === 'ru' ? 'Начало (час)' : 'Start hour'}
+              value={draft.quiet_start_hour ?? 23}
+              onChange={(value) => setDraft({ ...draft, quiet_start_hour: Math.max(0, Math.min(23, value)) })}
+            />
+            <NumberField
+              label={language === 'ru' ? 'Конец (час)' : 'End hour'}
+              value={draft.quiet_end_hour ?? 8}
+              onChange={(value) => setDraft({ ...draft, quiet_end_hour: Math.max(0, Math.min(23, value)) })}
+            />
+            <NumberField
+              label={language === 'ru' ? 'Срочный порог' : 'Urgent score'}
+              value={draft.quiet_bypass_score ?? 90}
+              onChange={(value) => setDraft({ ...draft, quiet_bypass_score: Math.max(50, Math.min(100, value)) })}
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_140px] sm:items-end">
+            <ToggleRow
+              label={language === 'ru' ? 'Утренний дайджест в Telegram' : 'Morning Telegram Digest'}
+              checked={Boolean(draft.digest_enabled)}
+              onChange={(value) => setDraft({ ...draft, digest_enabled: value })}
+            />
+            <NumberField
+              label={language === 'ru' ? 'Час дайджеста' : 'Digest hour'}
+              value={draft.digest_hour ?? 9}
+              onChange={(value) => setDraft({ ...draft, digest_hour: Math.max(0, Math.min(23, value)) })}
+            />
+          </div>
         </Panel>
       </div>
     </div>
