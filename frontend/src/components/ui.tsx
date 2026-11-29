@@ -96,8 +96,8 @@ export function Toggle({ checked, onChange, label }: { checked: boolean; onChang
       }`}
     >
       <span
-        className="absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150"
-        style={{ transform: checked ? 'translateX(20px)' : 'translateX(2px)' }}
+        className="absolute left-0 top-0.5 h-[18px] w-[18px] rounded-full bg-white transition-transform duration-150"
+        style={{ transform: checked ? 'translateX(22px)' : 'translateX(2px)' }}
       />
     </button>
   );
