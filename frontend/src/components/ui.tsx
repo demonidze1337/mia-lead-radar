@@ -7,7 +7,7 @@ import {
   type SelectHTMLAttributes,
 } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, ChevronDown, HelpCircle, Inbox, Loader2, X } from 'lucide-react';
+import { AlertCircle, HelpCircle, Inbox, Loader2, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -220,22 +220,14 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 export function Select({ compact = false, className = '', children, ...rest }: SelectProps) {
   return (
-    <div className={`relative inline-flex min-w-0 items-center ${className}`}>
-      <select
-        {...rest}
-        className={`custom-select w-full min-w-0 appearance-none rounded-lg border border-line bg-raised text-ink-text outline-none transition-colors duration-150 hover:border-line-strong focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${
-          compact ? 'h-8 pl-2.5 pr-8 text-xs font-medium' : 'h-10 pl-3 pr-9 text-sm'
-        }`}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className={`pointer-events-none absolute text-muted ${
-          compact ? 'right-2 h-3.5 w-3.5' : 'right-2.5 h-4 w-4'
-        }`}
-      />
-    </div>
+    <select
+      {...rest}
+      className={`min-w-0 cursor-pointer rounded-lg border border-line bg-raised text-ink-text outline-none transition-colors duration-150 hover:border-line-strong focus:border-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+        compact ? 'h-8 px-2.5 text-xs font-medium' : 'h-10 px-3 text-sm'
+      } ${className}`}
+    >
+      {children}
+    </select>
   );
 }
 

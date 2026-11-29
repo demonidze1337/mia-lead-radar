@@ -221,7 +221,7 @@ export default function App() {
           <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
             <button
               type="button"
-              className="btn-ghost -ml-2 h-9 w-9 p-0 xl:hidden"
+              className="btn-ghost -ml-2 h-9 w-9 p-0 lg:hidden"
               onClick={() => setMenuOpen((open) => !open)}
               aria-label={t('menu')}
               aria-expanded={menuOpen}
@@ -232,17 +232,17 @@ export default function App() {
             <button
               type="button"
               onClick={() => setView('dashboard')}
-              className="flex shrink-0 items-center gap-2.5 rounded-lg text-left"
+              className="flex shrink-0 items-center gap-2 rounded-lg text-left"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-ink">
                 <Radar className="h-4 w-4" />
               </span>
-              <span className="hidden text-base font-extrabold tracking-tight text-ink-text sm:inline">
+              <span className="hidden text-sm font-extrabold tracking-tight text-ink-text sm:inline lg:hidden xl:inline">
                 {t('appName')}
               </span>
             </button>
 
-            <nav aria-label="Main" className="ml-2 hidden items-center gap-1 xl:flex">
+            <nav aria-label="Main" className="ml-1 hidden items-center gap-0.5 lg:flex xl:ml-2 xl:gap-1">
               {NAV.map((item) => {
                 const isActive = view === item.key;
                 return (
@@ -250,7 +250,7 @@ export default function App() {
                     key={item.key}
                     type="button"
                     onClick={() => setView(item.key)}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors duration-150 ${
+                    className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13px] font-semibold transition-colors duration-150 ${
                       isActive ? 'bg-raised text-ink-text' : 'text-muted hover:text-ink-text'
                     }`}
                   >
@@ -265,8 +265,10 @@ export default function App() {
                 type="button"
                 className={setup?.setup_completed ? 'btn-sm hidden sm:inline-flex' : 'btn-primary btn-sm hidden sm:inline-flex'}
                 onClick={() => setSetupOpen(true)}
+                title={t('setup')}
               >
-                <Wand2 className="h-3.5 w-3.5" /> {t('setup')}
+                <Wand2 className="h-3.5 w-3.5" />
+                <span className="hidden xl:inline">{t('setup')}</span>
               </button>
               <LanguagePicker compact />
               <button
@@ -282,7 +284,7 @@ export default function App() {
           </div>
 
           {menuOpen && (
-            <nav aria-label="Mobile" className="border-t border-line bg-surface px-4 pb-4 pt-2 xl:hidden">
+            <nav aria-label="Mobile" className="border-t border-line bg-surface px-4 pb-4 pt-2 lg:hidden">
               <ul className="flex flex-col gap-1">
                 {NAV.map((item) => {
                   const isActive = view === item.key;
